@@ -1,4 +1,16 @@
 #include "engine.c"
+#include <limits.h>
+
+// const center_rook_mask = 0b0001100000011000000110001111111111111111000110000001100000011000;
+// const center_pawn_mask = 0b
+//                          00000000
+//                          00000000
+//                          00111100
+//                          00111100
+//                          00111100
+//                          00111100
+//                          00000000
+//                          00000000
 
 struct ScoredMove
 {
@@ -7,10 +19,12 @@ struct ScoredMove
     uint8_t exists;
 };
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color color, int (*score)(struct Board *, enum Color), uint8_t choose_best, uint8_t depth)
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int current_selection, uint8_t depth)
 {
     uint8_t next_depth = depth - 1;
-    struct ScoredMove best_so_far;
+    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
+
+    uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
 
     for (uint8_t board_index = color * 6; board_index < ((color * 6) + 6); board_index++)
     {
@@ -39,7 +53,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color color,
                     break;
 
                 case PAWN:
-                    mask = get_all_pawn_attacks(&pos, color);
+                    mask = (get_all_pawn_attacks(&pos, color) & (color ? board->white_pieces : board->black_pieces)) | get_all_pawn_moves(board, &pos, color);
                     break;
 
                 case KNIGHT:
@@ -50,6 +64,8 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color color,
                     mask = check_king_move_threats(board, &pos, color);
                     break;
             }
+
+            mask &= my_pieces_inverted;
 
             while (mask)
             {
@@ -74,26 +90,56 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color color,
                 if (next_depth)
                 {
                     struct ScoredMove ret;
-                    minimax(&test_board, &ret, !color, score, !choose_best, next_depth);
+                    minimax(&test_board, &ret, parent_color, !color, score, best_so_far.score, next_depth);
                     move_score = ret.score;
                 }
                 else
                 {
-                    move_score = score(&test_board, color);
+                    move_score = score(&test_board, parent_color);
                 }
-                if (!best_so_far.exists || (choose_best ? move_score > best_so_far.score : move_score < best_so_far.score))
+                if (!best_so_far.exists || ((color == parent_color) ? move_score > best_so_far.score : move_score < best_so_far.score))
                 {
                     best_so_far.move = move;
                     best_so_far.score = move_score;
                     best_so_far.exists = 1;
+                    if ((color == parent_color) ? move_score > current_selection : move_score < current_selection)
+                    {
+                        // not best-scoring move; don't bother
+                        *ret_move = best_so_far;
+                        return;
+                    }
                 }
             }
         }
     }
+
+    if (!best_so_far.exists)
+    {
+        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+        if (!square_attacked(board, &king_pos, !color))
+        {
+            best_so_far.score = 0;
+        }
+        else
+        {
+            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
+        }
+    }
+
     *ret_move = best_so_far;
 }
 
 uint16_t score_for_piece[6] = {100, 0, 900, 320, 330, 500};
+
+// uint64_t attack_masks(struct Board *board, enum Color attacker_color)
+// {
+//     uint8_t start = attacker_color * 6;
+//     for (uint8_t storage_index = start; storage_index < start + 6; storage_index++)
+//     {
+//         uint64_t remaining = board->by_piece[storage_index];
+//     }
+// }
+
 
 int score_board_material(struct Board* board, enum Color color)
 {
@@ -102,14 +148,37 @@ int score_board_material(struct Board* board, enum Color color)
     {
         uint8_t num_pieces = __builtin_popcountll(board->by_piece[i]);
         uint16_t total_score = num_pieces * score_for_piece[i % 6];
-        ret += (i / 6) == color ? num_pieces : -num_pieces;
+        ret += (i / 6) == color ? total_score : -total_score;
     }
+
+    for (int8_t x = 3; x <= 4; x++)
+    {
+        for (int8_t y = 3; y <= 4; y++)
+        {
+            struct Coord pos = {x, y};
+            if (square_attacked(board, &pos, color))
+            {
+                ret += 20;
+            }
+        }
+
+    }
+
     return ret;
 }
 
 void get_move(struct Board* board, struct Move* ret, enum Color color)
 {
     struct ScoredMove ret_scored;
-    minimax(board, &ret_scored, color, score_board_material, 1, 2);
+    uint8_t depth;
+    if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
+    {
+        depth = 8;
+    }
+    else
+    {
+        depth = 6;
+    }
+    minimax(board, &ret_scored, color, color, score_board_material, INT_MAX, depth);
     *ret = ret_scored.move;
 }

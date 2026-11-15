@@ -1,73 +1,15 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
-
-#define MIN(a, b) (((a) < (b)) ? (a) : (b))
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#include "engine.h"
 
 #define GET_BOOL(num, i) ((num) & (UINT64_C(1) << (i)))
 #define GET_BIT(num, i) (GET_BOOL((num), (i)) >> (i))
 #define SET_BIT(num, i, val) (((num) & ~(UINT64_C(1) << (i))) | ((uint64_t)(val) << (i)))
 
-enum Color
-{
-    WHITE,
-    BLACK,
-};
-
-enum PieceType
-{
-    PAWN,
-    KING,
-    QUEEN,
-    BISHOP,
-    KNIGHT,
-    ROOK,
-};
-
-enum Piece
-{
-    WHITE_PAWN,
-    WHITE_KING,
-    WHITE_QUEEN,
-    WHITE_BISHOP,
-    WHITE_KNIGHT,
-    WHITE_ROOK,
-
-    BLACK_PAWN,
-    BLACK_KING,
-    BLACK_QUEEN,
-    BLACK_BISHOP,
-    BLACK_KNIGHT,
-    BLACK_ROOK,
-};
-
-struct Coord
-{
-    int8_t x;
-    int8_t y;
-};
-
 #define CHECK_BOUND(val) (val < 8 && val >= 0)
 #define BOARD_CHECK(coord) (CHECK_BOUND((coord)->x) && CHECK_BOUND((coord)->y))
 
-struct Board
-{
-    uint64_t by_piece[12];
-
-    uint64_t white_pieces;
-    uint64_t black_pieces;
-
-    uint8_t castling_rights; // 0 0 0 0 BKS BQS WKS WQS
-};
-
-struct Move
-{
-    uint8_t i;
-    uint64_t initial;
-    uint64_t result;
-    int8_t attack_index;
-};
 
 const struct Move wks_castle = {WHITE_KING, 0b00001000, 0b00000010, -1};
 const struct Move wqs_castle = {WHITE_KING, 0b00001000, 0b00100000, -1};
@@ -119,10 +61,9 @@ void redo_board(struct Board* board)
     (x_diff == 1 && y_diff == 2) || (x_diff == 2 && y_diff == 1); \
 })
 
-#define PAWN_ATTACK_PURE(pos, target, color) (abs((pos).x - (target).x) == 1 && ((pos).y - (target).y == ((color) * 2 - 1)))
-
-#define MASK_ROWS_BOTTOM(up_to) ((up_to == 0) ? UINT64_C(0) : UINT64_MAX << (8 - (up_to))*8)
-#define MASK_ROWS_TOP(up_to) ((up_to == 7) ? UINT64_C(0) : UINT64_MAX >> ((up_to)+1)*8)
+// up_to is a y-coord (increasing downward)
+#define MASK_ROWS_BOTTOM(up_to) ((up_to == 0) ? 0ULL : UINT64_MAX << (8 - (up_to))*8)
+#define MASK_ROWS_TOP(up_to) ((up_to == 7) ? 0ULL : UINT64_MAX >> ((up_to)+1)*8)
 
 uint64_t mask_rows_right(uint8_t up_to) {
     uint64_t accum = 0;
@@ -143,7 +84,6 @@ uint64_t mask_rows_left(uint8_t up_to) {
 }
 
 #define INDEX_TO_POS(i) (struct Coord){(7 - ((i) % 8)), 7 - ((i) / 8)}
-#define MASK_POS(pos)  (UINT64_C(1) << ((7 - (pos)->x) + (7 - (pos)->y) * 8))
 #define POS_INDEX(pos) ((7 - (pos)->x) + (7 - (pos)->y) * 8)
 
 #define ROOK_NS_PURE(x) (UINT64_C(0x0101010101010101) << (7 - (x)))
@@ -290,7 +230,7 @@ uint64_t rook_component_ew(struct Board* board, struct Coord* pos, enum Color co
     uint64_t masked_right = masked & mask_rows_right(pos->x);
 
     uint8_t cut_col_left  = masked_left ?  7 - __builtin_ctzll(masked_left ) % 8 : 0;
-    uint8_t cut_col_right = masked_right ? 7 - __builtin_clzll(masked_right) % 8 : 7;
+    uint8_t cut_col_right = masked_right ?     __builtin_clzll(masked_right) % 8 : 7;
 
     // Retain columns between the blockers, including their squares for capture filtering.
     uint64_t mask_for_left  = ~mask_rows_left( cut_col_left );
@@ -503,6 +443,18 @@ void make_temp_move_ip(struct Board* board, struct Move* move)
     {
         board->by_piece[move->attack_index] &= ~move->result;
     }
+
+    if (move->i % 6 == PAWN)
+    {
+        uint8_t trailing_zeros = __builtin_ctzll(move->result);
+        if (trailing_zeros < 8 || trailing_zeros > 55)
+        {
+            // pawn promotion
+            board->by_piece[move->i] &= ~move->result;
+            board->by_piece[(move->i / 6)*6 + QUEEN] |= move->result;
+        }
+    }
+
     redo_board(board);
 }
 
@@ -535,7 +487,6 @@ uint8_t check_move(struct Board* board, struct Move* move)
 
     uint8_t index = __builtin_ctzll(board->by_piece[(color)*6 + KING]);
     struct Coord king_pos = INDEX_TO_POS(index);
-    uint64_t king_mask = check_king_move_threats(board, &king_pos, (uint8_t)(color));
 
     uint8_t is_castle = 0;
 
@@ -550,8 +501,8 @@ uint8_t check_move(struct Board* board, struct Move* move)
     }
     else
     {
-        uint8_t is_qs_castle = (GET_BOOL(board->castling_rights, (color)*2) && move->result & (wqs_castle.result | bqs_castle.result));
-        uint8_t is_ks_castle = (GET_BOOL(board->castling_rights, (color)*2+1) && move->result & (wks_castle.result | bks_castle.result));
+        uint8_t is_qs_castle = (GET_BOOL(board->castling_rights, (color)*2) && move->result & (color ? bqs_castle.result : wqs_castle.result));
+        uint8_t is_ks_castle = (GET_BOOL(board->castling_rights, (color)*2+1) && move->result & (color ? bks_castle.result : wks_castle.result));
         uint64_t mask = 0;
         // check squares between
 
@@ -564,23 +515,27 @@ uint8_t check_move(struct Board* board, struct Move* move)
             mask = 0b00000110ULL << (color)*56;
         }
 
-        if (!(mask & (board->white_pieces | board->black_pieces)) && !square_attacked(board, &INDEX_TO_POS(__builtin_ctzll(move->initial)), !(color)))
+        if (is_ks_castle || is_qs_castle)
         {
-            struct Board test_board = make_temp_move(board, move);
-            // no obstructions
-            while (mask)
+            if (!(mask & (board->white_pieces | board->black_pieces)) && !square_attacked(board, &INDEX_TO_POS(__builtin_ctzll(move->initial)), !(color)))
             {
-                struct Coord pos;
-                pop_lsb_pos(&mask, &pos);
-                if (square_attacked(&test_board, &pos, !color))
+                struct Board test_board = make_temp_move(board, move);
+                // no obstructions
+                while (mask)
                 {
-                    return 0;
+                    struct Coord pos;
+                    pop_lsb_pos(&mask, &pos);
+                    if (square_attacked(&test_board, &pos, !color))
+                    {
+                        return 0;
+                    }
                 }
             }
-        }
-        else
-        {
-            return 0;
+            else
+            {
+                return 0;
+            }
+
         }
 
         is_castle = is_ks_castle || is_qs_castle;
@@ -595,11 +550,10 @@ uint8_t check_move(struct Board* board, struct Move* move)
         case QUEEN:
             return ((ROOK_PURE(initial_pos, result_pos) || BISHOP_PURE(initial_pos, result_pos)) && (move->result & (get_all_rook_moves_obstacles(board, &initial_pos, color) | get_all_bishop_moves_obstacles(board, &initial_pos, color))));
         case KING:
-            return (move->result & king_mask) != 0 || is_castle;
+            return is_castle || (move->result & check_king_move_threats(board, &king_pos, (uint8_t)(color))) != 0;
         case KNIGHT:
             return KNIGHT_PURE(initial_pos, result_pos);
         case PAWN:
-            printf("Pawn!\n");
             {
             uint64_t enemy_pieces = color ? board->white_pieces : board->black_pieces;
             return (((get_all_pawn_attacks(&initial_pos, color) & enemy_pieces) | get_all_pawn_moves(board, &initial_pos, color)) & move->result) != 0;};
