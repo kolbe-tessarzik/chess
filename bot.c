@@ -19,12 +19,30 @@ struct ScoredMove
     uint8_t exists;
 };
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int current_selection, uint8_t depth)
+int score_for_piece[6] = {100, 0, 900, 320, 330, 500};
+
+int simple_score(struct ScoredMove* move)
 {
-    uint8_t next_depth = depth - 1;
+    // score moves quickly and efficiently to maximize a-b pruning
+    if (move->move.attack_index < 0)
+    {
+        return INT_MIN;
+    }
+
+    int attacker_score = score_for_piece[move->move.i % 6];
+    int victim_score = score_for_piece[move->move.attack_index % 6];
+
+    return victim_score - attacker_score;
+}
+
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget)
+{
     struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
 
     uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
+
+    struct Move all_moves[220];
+    uint8_t moves_found = 0;
 
     for (uint8_t board_index = color * 6; board_index < ((color * 6) + 6); board_index++)
     {
@@ -85,30 +103,62 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                 {
                     continue;
                 }
-                struct Board test_board = make_temp_move(board, &move);
-                int move_score;
-                if (next_depth)
+
+                all_moves[moves_found++] = move;
+                budget--; // cost for generating node
+            }
+        }
+    }
+
+    if (budget < moves_found)
+    {
+        ret_move->score = score(board, parent_color);
+        return;
+    }
+
+    int64_t budget_per_node = budget / moves_found;
+
+    for (uint8_t i = 0; i < moves_found; i++)
+    {
+        struct Move move = all_moves[i];
+        struct Board test_board = make_temp_move(board, &move);
+        int move_score;
+        if (budget_per_node != 1)
+        {
+            struct ScoredMove ret;
+            minimax(&test_board, &ret, parent_color, !color, score, alpha, beta, budget_per_node);
+            move_score = ret.score;
+        }
+        else
+        {
+            move_score = score(&test_board, parent_color);
+        }
+
+        if (!best_so_far.exists || ((color == parent_color) ? move_score > best_so_far.score : move_score < best_so_far.score))
+        {
+            best_so_far.move = move;
+            best_so_far.score = move_score;
+            best_so_far.exists = 1;
+            if (color == parent_color)
+            {
+                if (move_score > alpha)
                 {
-                    struct ScoredMove ret;
-                    minimax(&test_board, &ret, parent_color, !color, score, best_so_far.score, next_depth);
-                    move_score = ret.score;
+                    alpha = move_score;
                 }
-                else
+            }
+            else
+            {
+                if (move_score < beta)
                 {
-                    move_score = score(&test_board, parent_color);
+                    beta = move_score;
                 }
-                if (!best_so_far.exists || ((color == parent_color) ? move_score > best_so_far.score : move_score < best_so_far.score))
-                {
-                    best_so_far.move = move;
-                    best_so_far.score = move_score;
-                    best_so_far.exists = 1;
-                    if ((color == parent_color) ? move_score > current_selection : move_score < current_selection)
-                    {
-                        // not best-scoring move; don't bother
-                        *ret_move = best_so_far;
-                        return;
-                    }
-                }
+
+            }
+            if (alpha >= beta)
+            {
+                // search window has closed; don't bother
+                *ret_move = best_so_far;
+                return;
             }
         }
     }
@@ -128,8 +178,6 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
 
     *ret_move = best_so_far;
 }
-
-uint16_t score_for_piece[6] = {100, 0, 900, 320, 330, 500};
 
 // uint64_t attack_masks(struct Board *board, enum Color attacker_color)
 // {
@@ -161,8 +209,12 @@ int score_board_material(struct Board* board, enum Color color)
                 ret += 20;
             }
         }
-
     }
+
+    struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[(!color)*6+KING]));
+    ret -= __builtin_popcountll(check_king_move_threats(board, &king_pos, !color));
+
+    ret += !!(board->by_piece[(!color)*6+KING] & 0b1111111110000001100000011000000110000001100000011000000111111111);
 
     return ret;
 }
@@ -170,15 +222,15 @@ int score_board_material(struct Board* board, enum Color color)
 void get_move(struct Board* board, struct Move* ret, enum Color color)
 {
     struct ScoredMove ret_scored;
-    uint8_t depth;
-    if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
-    {
-        depth = 8;
-    }
-    else
-    {
-        depth = 6;
-    }
-    minimax(board, &ret_scored, color, color, score_board_material, INT_MAX, depth);
+    int64_t budget = 200000000;
+    // if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
+    // {
+    //     depth = 6;
+    // }
+    // else
+    // {
+    //     depth = 6;
+    // }
+    minimax(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, budget);
     *ret = ret_scored.move;
 }
