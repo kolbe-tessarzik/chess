@@ -110,6 +110,20 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         }
     }
 
+    if (!moves_found)
+    {
+        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+        if (!square_attacked(board, &king_pos, !color))
+        {
+            best_so_far.score = 0;
+        }
+        else
+        {
+            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
+        }
+        return;
+    }
+
     if (budget < moves_found)
     {
         ret_move->score = score(board, parent_color);
@@ -160,19 +174,6 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                 *ret_move = best_so_far;
                 return;
             }
-        }
-    }
-
-    if (!best_so_far.exists)
-    {
-        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
-        if (!square_attacked(board, &king_pos, !color))
-        {
-            best_so_far.score = 0;
-        }
-        else
-        {
-            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
         }
     }
 
