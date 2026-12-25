@@ -19,6 +19,26 @@ struct ScoredMove
     uint8_t exists;
 };
 
+struct SearchStats
+{
+    int shallowest_leaf;
+    int deepest_leaf;
+    int leaves;
+};
+
+static void record_leaf(struct SearchStats *stats, int ply)
+{
+    if (stats->leaves == 0 || ply < stats->shallowest_leaf)
+    {
+        stats->shallowest_leaf = ply;
+    }
+    if (stats->leaves == 0 || ply > stats->deepest_leaf)
+    {
+        stats->deepest_leaf = ply;
+    }
+    stats->leaves++;
+}
+
 int score_for_piece[6] = {100, 0, 900, 320, 330, 500};
 
 int simple_score(struct ScoredMove* move)
@@ -35,7 +55,7 @@ int simple_score(struct ScoredMove* move)
     return victim_score - attacker_score;
 }
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget)
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats)
 {
     struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
 
@@ -121,11 +141,29 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         {
             best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
         }
+        *ret_move = best_so_far;
+        return;
+    }
+
+    if (!moves_found)
+    {
+        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+        if (!square_attacked(board, &king_pos, !color))
+        {
+            best_so_far.score = 0;
+        }
+        else
+        {
+            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
+        }
+        record_leaf(stats, ply);
+        *ret_move = best_so_far;
         return;
     }
 
     if (budget < moves_found)
     {
+        record_leaf(stats, ply);
         ret_move->score = score(board, parent_color);
         return;
     }
@@ -140,11 +178,12 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         if (budget_per_node != 1)
         {
             struct ScoredMove ret;
-            minimax(&test_board, &ret, parent_color, !color, score, alpha, beta, budget_per_node);
+            minimax(&test_board, &ret, parent_color, !color, score, alpha, beta, budget_per_node, ply + 1, stats);
             move_score = ret.score;
         }
         else
         {
+            record_leaf(stats, ply + 1);
             move_score = score(&test_board, parent_color);
         }
 
@@ -223,6 +262,7 @@ int score_board_material(struct Board* board, enum Color color)
 void get_move(struct Board* board, struct Move* ret, enum Color color)
 {
     struct ScoredMove ret_scored;
+    struct SearchStats stats = {0, 0, 0};
     int64_t budget = 200000000;
     // if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
     // {
@@ -232,6 +272,8 @@ void get_move(struct Board* board, struct Move* ret, enum Color color)
     // {
     //     depth = 6;
     // }
-    minimax(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, budget);
+    minimax(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, budget, 0, &stats);
+    printf("Leaf branch depth: shallowest=%d, deepest=%d plies (%d leaves)\n",
+           stats.shallowest_leaf, stats.deepest_leaf, stats.leaves);
     *ret = ret_scored.move;
 }
