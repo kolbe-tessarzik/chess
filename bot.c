@@ -12,6 +12,8 @@
 //                          00000000
 //                          00000000
 
+#define MATE_SCORE INT_MAX - 1000
+
 struct ScoredMove
 {
     struct Move move;
@@ -41,19 +43,21 @@ static void record_leaf(struct SearchStats *stats, int ply)
 
 int score_for_piece[6] = {100, 0, 900, 320, 330, 500};
 
-int simple_score(struct ScoredMove* move)
+int simple_score(struct Move* move)
 {
     // score moves quickly and efficiently to maximize a-b pruning
-    if (move->move.attack_index < 0)
+    if (move->attack_index < 0)
     {
         return INT_MIN;
     }
 
-    int attacker_score = score_for_piece[move->move.i % 6];
-    int victim_score = score_for_piece[move->move.attack_index % 6];
+    int attacker_score = score_for_piece[move->i % 6];
+    int victim_score = score_for_piece[move->attack_index % 6];
 
     return victim_score - attacker_score;
 }
+
+const uint8_t MAX_PLY = 10;
 
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats)
 {
@@ -61,8 +65,10 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
 
     uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
 
-    struct Move all_moves[220];
-    uint8_t moves_found = 0;
+    struct Move captures[220];
+    struct Move quiet_moves[220];
+    uint8_t captures_found = 0;
+    uint8_t quiet_moves_found = 0;
 
     for (uint8_t board_index = color * 6; board_index < ((color * 6) + 6); board_index++)
     {
@@ -124,13 +130,20 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     continue;
                 }
 
-                all_moves[moves_found++] = move;
+                if (attack_index != -1)
+                {
+                    captures[captures_found++] = move;
+                }
+                else
+                {
+                    quiet_moves[quiet_moves_found++] = move;
+                }
                 budget--; // cost for generating node
             }
         }
     }
 
-    if (!moves_found)
+    if (!captures_found && !quiet_moves_found)
     {
         struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
         if (!square_attacked(board, &king_pos, !color))
@@ -145,7 +158,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         return;
     }
 
-    if (!moves_found)
+    if (!captures_found && !quiet_moves_found)
     {
         struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
         if (!square_attacked(board, &king_pos, !color))
@@ -161,18 +174,50 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         return;
     }
 
-    if (budget < moves_found)
+    if (budget < (captures_found + quiet_moves_found) || ply >= MAX_PLY)
     {
         record_leaf(stats, ply);
         ret_move->score = score(board, parent_color);
         return;
     }
 
-    int64_t budget_per_node = budget / moves_found;
-
-    for (uint8_t i = 0; i < moves_found; i++)
+    int64_t budget_per_node = budget / (captures_found + quiet_moves_found);
+    if (budget_per_node > 100000000)
     {
-        struct Move move = all_moves[i];
+        budget_per_node = 100000000;
+    }
+    struct ScoredMove captures_scored[100];
+    for (uint8_t i = 0; i < captures_found; i++)
+    {
+        struct Move move = captures[i];
+        captures_scored[i] = (struct ScoredMove){.move = move, .score = simple_score(&move), .exists = 1};
+    }
+
+    for (uint8_t i = 0; i < (captures_found + quiet_moves_found); i++)
+    {
+        struct Move move;
+
+        if (i < captures_found)
+        {
+            struct ScoredMove best_so_far = {{0, 0, 0, -1}, 0, 0};
+            uint8_t best_index = i;
+            for (uint8_t j = i; j < captures_found; j++)
+            {
+                struct ScoredMove current = captures_scored[j];
+                if (!best_so_far.exists || current.score > best_so_far.score)
+                {
+                    best_so_far = current;
+                    best_index = j;
+                }
+            }
+            captures_scored[best_index] = captures_scored[i]; // we don't have to set captures_scored[i] back because it won't be used
+
+            move = best_so_far.move;
+        }
+        else
+        {
+            move = quiet_moves[i - captures_found];
+        }
         struct Board test_board = make_temp_move(board, &move);
         int move_score;
         if (budget_per_node != 1)
@@ -180,6 +225,14 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
             struct ScoredMove ret;
             minimax(&test_board, &ret, parent_color, !color, score, alpha, beta, budget_per_node, ply + 1, stats);
             move_score = ret.score;
+            if (move_score > MATE_SCORE)
+            {
+                move_score -= 1;
+            }
+            else if (move_score < -MATE_SCORE)
+            {
+                move_score += 1;
+            }
         }
         else
         {
@@ -261,9 +314,15 @@ int score_board_material(struct Board* board, enum Color color)
 
 void get_move(struct Board* board, struct Move* ret, enum Color color)
 {
+    static int ready = 0;
+    if (!ready)
+    {
+        init_zobrist();
+        ready = 1;
+    }
     struct ScoredMove ret_scored;
     struct SearchStats stats = {0, 0, 0};
-    int64_t budget = 200000000;
+    int64_t budget = 5000000000;
     // if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
     // {
     //     depth = 6;
