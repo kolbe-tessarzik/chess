@@ -6,7 +6,6 @@ import engine
 class HumanPlayer(Player):
     def __init__(self, color: Color):
         super().__init__(color)
-        self.selected_square: tuple[int, int] | None = None
         self.move: tuple[tuple[int, int], tuple[int, int]] | None = None
 
     def owns_piece_at(self, board: Board, square: tuple[int, int]) -> bool:
