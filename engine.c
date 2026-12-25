@@ -439,6 +439,19 @@ void make_temp_move_ip(struct Board* board, struct Move* move)
 
     }
 
+    // landing on an enemy rook's home square means that rook is gone, so that side can't castle there anymore
+    uint8_t enemy_color = !(move->i / 6);
+    if (move->result & (0b10000000ULL << enemy_color*56))
+    {
+        // queen side rook
+        board->castling_rights = SET_BIT(board->castling_rights, enemy_color*2, 0);
+    }
+    else if (move->result & (0b00000001ULL << enemy_color*56))
+    {
+        // king side rook
+        board->castling_rights = SET_BIT(board->castling_rights, enemy_color*2+1, 0);
+    }
+
     if (move->attack_index >= 0)
     {
         board->by_piece[move->attack_index] &= ~move->result;
@@ -501,8 +514,12 @@ uint8_t check_move(struct Board* board, struct Move* move)
     }
     else
     {
-        uint8_t is_qs_castle = (GET_BOOL(board->castling_rights, (color)*2) && move->result & (color ? bqs_castle.result : wqs_castle.result));
-        uint8_t is_ks_castle = (GET_BOOL(board->castling_rights, (color)*2+1) && move->result & (color ? bks_castle.result : wks_castle.result));
+        // the rook must still be on its home square
+        uint64_t rooks = board->by_piece[(color)*6 + ROOK];
+        uint8_t has_qs_rook = (rooks & (0b10000000ULL << (color)*56)) != 0;
+        uint8_t has_ks_rook = (rooks & (0b00000001ULL << (color)*56)) != 0;
+        uint8_t is_qs_castle = (has_qs_rook && GET_BOOL(board->castling_rights, (color)*2) && move->result & (color ? bqs_castle.result : wqs_castle.result));
+        uint8_t is_ks_castle = (has_ks_rook && GET_BOOL(board->castling_rights, (color)*2+1) && move->result & (color ? bks_castle.result : wks_castle.result));
         uint64_t mask = 0;
         // check squares between
 
