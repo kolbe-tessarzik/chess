@@ -290,21 +290,6 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         {
             best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
         }
-        *ret_move = best_so_far;
-        return;
-    }
-
-    if (!captures_found && !quiet_moves_found)
-    {
-        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
-        if (!square_attacked(board, &king_pos, !color))
-        {
-            best_so_far.score = 0;
-        }
-        else
-        {
-            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
-        }
         record_leaf(stats, ply);
         *ret_move = best_so_far;
         return;
