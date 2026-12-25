@@ -445,7 +445,7 @@ void get_move(struct Board* board, struct Move* ret, enum Color color)
     }
     struct ScoredMove ret_scored;
     struct SearchStats stats = {0, 0, 0};
-    int64_t budget = 5000000000;
+    int64_t budget = 50000000000;
     // if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
     // {
     //     depth = 6;
