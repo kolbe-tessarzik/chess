@@ -50,6 +50,8 @@ static uint64_t zob_piece[12][64], zob_castling[16], zob_black_to_move, zob_blac
 #define TT_LEN (1ULL << NUM_TT_BITS)
 #define TT_MASK (TT_LEN - 1)
 
+#define MAX_BUDGET_PER_NODE INT_MAX
+
 struct TTEntry tt[TT_LEN] = {0};
 
 static uint64_t splitmix64(uint64_t *state)
@@ -304,9 +306,9 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
     }
 
     int64_t budget_per_node = budget / (captures_found + quiet_moves_found);
-    if (budget_per_node > 100000000)
+    if (budget_per_node > MAX_BUDGET_PER_NODE)
     {
-        budget_per_node = 100000000;
+        budget_per_node = MAX_BUDGET_PER_NODE;
     }
     struct ScoredMove captures_scored[100];
     for (uint8_t i = 0; i < captures_found; i++)
