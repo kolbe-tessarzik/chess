@@ -62,7 +62,7 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 - [ ] **Q5. Add a bot-versus-bot match script (M).** Play old against new from many starting positions, with colors swapped. Without it, there is no good way to tell whether Q6, Q7, or P5 helped.
 - [ ] **Q6. Finish captures before scoring (M).** The search can stop in the middle of an exchange and count a piece as won just before it is recaptured.
   - At the end of a line, keep searching captures until the position is quiet ("quiescence search"). Let the side to move decline to capture, and search all moves when in check.
-- [ ] **Q7. Improve the evaluation (M).** It counts material, central control, and a little about the enemy king.
+- [x] **Q7. Improve the evaluation (M).** It counts material, central control, and a little about the enemy king.
   - Confirmed: moving a knight from b1 to a3 leaves the starting score unchanged, so the bot has little sense of development.
   - Start with piece-square tables (a bonus for each piece on each square). Then add king safety, passed pawns, and doubled pawns.
   - Central control is only counted for the bot's own side. Subtract the opponent's too.

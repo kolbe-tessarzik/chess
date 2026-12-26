@@ -662,6 +662,10 @@ int score_board_material(struct Board* board, enum Color color)
             {
                 ret += 20;
             }
+            if (square_attacked(board, &pos, !color))
+            {
+                ret -= 20;
+            }
         }
     }
 
