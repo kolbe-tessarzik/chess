@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     ply_slider = Slider("Max ply", 1, 20, player2.max_ply)
     budget_slider = Slider("Budget", 10**4, 10**12, player2.budget, log=True)
-    node_budget_slider = Slider("Max budget per node", 10**3, 10**10, player2.max_budget_per_node, log=True)
+    node_budget_slider = Slider("Max budget per node", 10**3, 10**12, player2.max_budget_per_node, log=True)
     sliders = [ply_slider, budget_slider, node_budget_slider]
     panel = SliderPanel(pg.Rect(0, 800, 800, ROW_HEIGHT * len(sliders)), sliders)
 
