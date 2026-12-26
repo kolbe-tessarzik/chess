@@ -436,8 +436,11 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
             {
                 // search window has closed; don't bother
                 // also, this move caused a search cutoff, so store it as a killer (if it's not already stored)
-                killers[ply][pki[ply]++] = best_so_far;
-                pki[ply] %= KILLERS_PER_PLY;
+                if (!is_equal_any(&best_so_far.move, killers[ply], KILLERS_PER_PLY))
+                {
+                    killers[ply][pki[ply]++] = best_so_far;
+                    pki[ply] %= KILLERS_PER_PLY;
+                }
                 *ret_move = best_so_far;
                 return;
             }
