@@ -19,7 +19,7 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 - [ ] **P1. Try "killer" moves first (S).** Measured: 2.8x faster on top of P2 and P3.
   - Quiet moves are searched in the order they are generated. Remember the last two quiet moves that caused a cutoff at each ply, and try those before other quiet moves.
   - Change: `minimax` in `bot.c`, where `alpha >= beta`. Size the array for the largest `max_ply`.
-- [ ] **P2. Only test king safety when it can matter (S).** Measured: 1.8x faster.
+- [x] **P2. Only test king safety when it can matter (S).** Measured: 1.8x faster.
   - The bot runs the full `check_move` on every move it generates, which recomputes the piece's moves and copies the board.
   - A non-king move can only expose the king if the king is already in check, or the piece starts on a line with the king. Skip the test otherwise. King moves are already checked by `check_king_move_threats`.
   - Watch out: en passant (Q8) removes two pieces from a row, so always test it.

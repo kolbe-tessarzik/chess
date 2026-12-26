@@ -212,6 +212,17 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
     uint8_t captures_found = 0;
     uint8_t quiet_moves_found = 0;
 
+    struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+    uint8_t enemy_start = (!color) * 6;
+
+    uint8_t in_check = square_attacked(board, &king_pos, !color);
+    struct PredoneWork work = {
+        1,
+        in_check,
+        get_rook_blocking_mask(board, &king_pos, enemy_start),
+        get_bishop_blocking_mask(board, &king_pos, enemy_start),
+    };
+
     for (uint8_t board_index = color * 6; board_index < ((color * 6) + 6); board_index++)
     {
         uint64_t remaining = board->by_piece[board_index];
@@ -267,7 +278,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     }
                 }
                 struct Move move = {board_index, MASK_POS(&pos), result, attack_index};
-                if ((tt_move->exists && is_move_equal(&move, &tt_move->move))|| !check_move(board, &move))
+                if ((tt_move->exists && is_move_equal(&move, &tt_move->move)) || (type != KING && !check_move_known(board, &move, &work)))
                 {
                     continue;
                 }
@@ -290,8 +301,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
 
     if (!num_moves)
     {
-        struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
-        if (!square_attacked(board, &king_pos, !color))
+        if (!in_check)
         {
             best_so_far.score = 0;
         }
@@ -417,6 +427,181 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
 //     }
 // }
 
+struct PositionalReward
+{
+    uint64_t mask;
+    int score;
+};
+
+struct PositionalReward king_in_center = {0b1111111110000001100000011000000110000001100000011000000111111111, 1};
+struct PositionalReward pawns_toward_end[2][3] = {
+    {
+        {0b11111111ULL << 48, 20},
+        {0b11111111ULL << 40, 15},
+        {0b11111111ULL << 32, 5},
+    },
+    {
+        {0b11111111ULL << 8, 20},
+        {0b11111111ULL << 16, 15},
+        {0b11111111ULL << 24, 5},
+    }
+};
+struct PositionalReward knights_near_center[4] = {
+
+    {0b0000000000000000000000000001100000011000000000000000000000000000, 10},
+    {0b0000000000000000000000000011110000111100000000000000000000000000, 5},
+    {0b0000000000000000000000001111111111111111000000000000000000000000, 1},
+    {0b1111111110000001100000011000000110000001100000011000000111111111, -1},
+};
+
+int apply_pos_reward(struct Board* board, enum Piece piece, struct PositionalReward* rewards, uint8_t num_rewards)
+{
+    int ret = 0;
+    for (uint8_t i = 0; i < num_rewards; i++)
+    {
+        struct PositionalReward reward = rewards[i];
+        uint64_t pieces = board->by_piece[piece];
+        ret += reward.score * __builtin_popcountll(pieces & reward.mask);
+    }
+    return ret;
+}
+
+#define SQUARE(file, rank) (1ULL << (('h' - (file)) + ((rank) - 1) * 8))
+
+// knights closer to the center are better, on edges are bad
+struct PositionalReward knights_by_ring[3] = {
+    {0x00003C3C3C3C0000ULL, 15},  // c3 to f6
+    {0x007E7E7E7E7E7E00ULL, 5},   // b2 to g7 (stacks)
+    {0xFF818181818181FFULL, -10}, // edge = bad
+};
+
+// bishops away from edge
+struct PositionalReward bishops_active[2] = {
+    {0x007E7E7E7E7E7E00ULL, 5},   // b2 to g7
+    {0xFF818181818181FFULL, -10}, // edge = bad
+};
+
+// pawns like to be in the center
+struct PositionalReward pawns_in_center[2][2] = {
+    {
+        {SQUARE('d', 4) | SQUARE('e', 4) | SQUARE('d', 5) | SQUARE('e', 5), 15},
+        {SQUARE('d', 2) | SQUARE('e', 2), -10},
+    },
+    {
+        {SQUARE('d', 4) | SQUARE('e', 4) | SQUARE('d', 5) | SQUARE('e', 5), 15},
+        {SQUARE('d', 7) | SQUARE('e', 7), -10},
+    }
+};
+
+// encourage rooks to be on the enemy's starting pawn rank
+struct PositionalReward rooks_on_seventh[2][1] = {
+    {{0xFFULL << 48, 20}},
+    {{0xFFULL << 8, 20}},
+};
+
+// kings should hide in the corner when the queen is still on the board
+struct PositionalReward king_sheltered[2][1] = {
+    {{SQUARE('b', 1) | SQUARE('c', 1) | SQUARE('g', 1) | SQUARE('h', 1), 25}},
+    {{SQUARE('b', 8) | SQUARE('c', 8) | SQUARE('g', 8) | SQUARE('h', 8), 25}},
+};
+
+// kings encouraged to be closer to the center when the queen is gone
+struct PositionalReward king_active[2] = {
+    {0x00003C3C3C3C0000ULL, 5}, // c3 to f6
+    {0x007E7E7E7E7E7E00ULL, 5}, // b2 to g7 (adds to the one above)
+};
+
+// Pawn structure: these depend on other pawns, so a mask per square isn't enough.
+int pawn_structure_score(struct Board* board, enum Color color)
+{
+    uint64_t my_pawns = board->by_piece[color*6+PAWN];
+    uint64_t enemy_pawns = board->by_piece[(!color)*6+PAWN];
+    int ret = 0;
+
+    // punish doubled pawns
+    for (uint8_t x = 0; x < 8; x++)
+    {
+        int count = __builtin_popcountll(my_pawns & ROOK_NS_PURE(x));
+        if (count > 1)
+        {
+            ret -= 15 * (count - 1);
+        }
+    }
+
+    uint64_t remaining = my_pawns;
+    while (remaining)
+    {
+        struct Coord pos;
+        pop_lsb_pos(&remaining, &pos);
+
+        uint64_t side_files = 0ULL;
+        if (pos.x > 0)
+        {
+            side_files |= ROOK_NS_PURE(pos.x - 1);
+        }
+        if (pos.x < 7)
+        {
+            side_files |= ROOK_NS_PURE(pos.x + 1);
+        }
+
+        // punish isolated pawns w/ no pawns to defend them on the sides
+        if (!(my_pawns & side_files))
+        {
+            ret -= 10;
+        }
+
+        // passed pawn logic to be implemented later
+    }
+    return ret;
+}
+
+// reward rooks on open files
+int rook_file_score(struct Board* board, enum Color color)
+{
+    int ret = 0;
+    uint64_t remaining = board->by_piece[color*6+ROOK];
+    while (remaining)
+    {
+        struct Coord pos;
+        pop_lsb_pos(&remaining, &pos);
+        uint64_t file = ROOK_NS_PURE(pos.x);
+        if (!(file & board->by_piece[color*6+PAWN]))
+        {
+            // half-open: none of my pawns; open: no pawns at all
+            ret += (file & board->by_piece[(!color)*6+PAWN]) ? 10 : 20;
+        }
+    }
+    return ret;
+}
+
+// Adds up the ideas for one side.
+int extra_positional_score(struct Board* board, enum Color color)
+{
+    int ret = 0;
+    ret += apply_pos_reward(board, color*6+KNIGHT, knights_by_ring, 3);
+    ret += apply_pos_reward(board, color*6+BISHOP, bishops_active, 2);
+    ret += apply_pos_reward(board, color*6+PAWN, pawns_in_center[color], 2);
+    ret += apply_pos_reward(board, color*6+ROOK, rooks_on_seventh[color], 1);
+    ret += rook_file_score(board, color);
+    ret += pawn_structure_score(board, color);
+
+    if (board->by_piece[(!color)*6+QUEEN])
+    {
+        ret += apply_pos_reward(board, color*6+KING, king_sheltered[color], 1);
+    }
+    else
+    {
+        ret += apply_pos_reward(board, color*6+KING, king_active, 2);
+    }
+
+    // bishop pair: together they cover both square colors
+    if (__builtin_popcountll(board->by_piece[color*6+BISHOP]) >= 2)
+    {
+        ret += 30;
+    }
+    return ret;
+}
+// ---------------------------------------------------------------------------
 
 int score_board_material(struct Board* board, enum Color color)
 {
@@ -444,6 +629,17 @@ int score_board_material(struct Board* board, enum Color color)
     ret -= __builtin_popcountll(check_king_move_threats(board, &king_pos, !color));
 
     ret += !!(board->by_piece[(!color)*6+KING] & 0b1111111110000001100000011000000110000001100000011000000111111111);
+
+    // weak reward for pawns closer to the end of the board
+    ret += apply_pos_reward(board, color*6+PAWN, pawns_toward_end[color], 3);
+    ret -= apply_pos_reward(board, (!color)*6+PAWN, pawns_toward_end[!color], 3);
+
+    // reward for knights near the center (replaced by knights_by_ring in extra_positional_score)
+    // ret += apply_pos_reward(board, color*6+KNIGHT, knights_near_center, 4);
+    // ret -= apply_pos_reward(board, (!color)*6+KNIGHT, knights_near_center, 4);
+
+    // more positional rewards for both sides
+    ret += extra_positional_score(board, color) - extra_positional_score(board, !color);
 
     return ret;
 }

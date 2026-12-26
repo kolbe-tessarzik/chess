@@ -305,42 +305,6 @@ uint8_t square_attacked(struct Board *board, struct Coord *test_pos, enum Color 
     return 0;
 }
 
-// uint64_t get_required_protection(struct Board* board, struct Coord *pos, enum Color color)
-// {
-//     // gets the squares that must be occupied to avoid king in check
-//     uint8_t start = !color * 6;
-//     uint64_t accum = 0;
-//     for (uint8_t storage_index = start; storage_index < start + 6; storage_index++)
-//     {
-//         uint64_t remaining = board->by_piece[storage_index];
-//         enum PieceType type = storage_index % 6;
-//         switch (type) {
-//             case ROOK:
-//                 remaining &= get_all_rook_moves_obstacles(board, pos, color);
-//                 break;
-//             case BISHOP:
-//                 remaining &= get_all_bishop_moves_obstacles(board, pos, color);
-//                 break;
-//             case QUEEN:
-//                 remaining &= (get_all_rook_moves_obstacles(board, pos, color) | get_all_bishop_moves_obstacles(board, pos, color));
-//                 break;
-//             case PAWN:
-//                 remaining &= get_all_pawn_attacks(pos, color);
-//                 break;
-//             case (KNIGHT):
-//                 remaining &= get_all_knight_moves(pos);
-//                 break;
-//             case (KING):
-//                 // king can never have another king in check
-//                 continue;
-//             default:
-//                 break;
-//         }
-//         accum |= remaining;
-//     }
-
-// }
-
 uint64_t king_masks[8][8];
 uint64_t pawn_masks[2][8][8];
 
@@ -562,14 +526,41 @@ struct Board make_temp_move(struct Board* board, struct Move* move)
     return ret_board;
 }
 
-uint8_t check_move(struct Board* board, struct Move* move)
+struct PredoneWork
+{
+    uint8_t did_work;
+    uint8_t king_in_check;
+    uint64_t blocking_rook;
+    uint64_t blocking_bishop;
+};
+
+uint64_t get_rook_blocking_mask(struct Board* board, struct Coord* king_pos, uint8_t enemy_start)
+{
+    uint64_t ret = get_all_rook_moves_pure(king_pos);
+    if (!(ret & (board->by_piece[enemy_start + ROOK] | board->by_piece[enemy_start + QUEEN])))
+    {
+        ret = 0ULL;
+    }
+    return ret;
+}
+
+uint64_t get_bishop_blocking_mask(struct Board* board, struct Coord* king_pos, uint8_t enemy_start)
+{
+    uint64_t ret = get_all_bishop_moves_pure(king_pos);
+    if (!(ret & (board->by_piece[enemy_start + BISHOP] | board->by_piece[enemy_start + QUEEN])))
+    {
+        ret = 0ULL;
+    }
+    return ret;
+}
+
+uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneWork* work)
 {
     // must pass in move with non-zero initial and result values
     uint8_t initial_bit = __builtin_ctzll(move->initial);
     uint8_t result_bit  = __builtin_ctzll(move->result);
 
     enum Color color = move->i / 6;
-
 
     uint64_t friendly_pieces = (uint8_t)(color) ? board->black_pieces : board->white_pieces;
 
@@ -589,11 +580,27 @@ uint8_t check_move(struct Board* board, struct Move* move)
 
     if (move->i % 6 != KING)
     {
-        struct Board test_board = make_temp_move(board, move);
-
-        if (square_attacked(&test_board, &king_pos, !(color)))
+        // there are a few cases when a piece moving can't possibly leave the king in check
+        // first, if it isn't on a row/diagonal with the king, it can't leave the king in check
+        uint8_t enemy_start = (!color) * 6;
+        uint8_t should_check;
+        if (work->did_work)
         {
-            return 0;
+            should_check = work->king_in_check || (move->initial & (work->blocking_rook | work->blocking_bishop));
+        }
+        else
+        {
+            should_check = (move->initial & (get_rook_blocking_mask(board, &king_pos, enemy_start) | get_bishop_blocking_mask(board, &king_pos, enemy_start))) || square_attacked(board, &king_pos, !color);
+        }
+
+        if (should_check)
+        {
+            struct Board test_board = make_temp_move(board, move);
+
+            if (square_attacked(&test_board, &king_pos, !(color)))
+            {
+                return 0;
+            }
         }
     }
     else
@@ -661,6 +668,12 @@ uint8_t check_move(struct Board* board, struct Move* move)
         default:
             return 0;
     }
+}
+
+uint8_t check_move(struct Board* board, struct Move* move)
+{
+    struct PredoneWork work = {0, 0, 0};
+    return check_move_known(board, move, &work);
 }
 
 void make_move(struct Board* board, struct Move* move)
