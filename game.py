@@ -1,3 +1,4 @@
+import time
 import pygame as pg # pyright: ignore[reportMissingImports]
 from board import Board, Game, Color, Player
 import bot
@@ -85,9 +86,11 @@ if __name__ == "__main__":
                 player.max_budget_per_node = node_budget_slider.value
 
         game.update()
-        if game.winner:
-            break
         game.draw(screen)
         panel.draw(screen)
         pg.display.flip()
+        if game.winner is not None:
+            time.sleep(3)
+            break
+
         clock.tick(60)
