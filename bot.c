@@ -153,6 +153,24 @@ int simple_score(struct Move* move)
     return victim_score * 16 - attacker_score;
 }
 
+uint8_t valid_endpoint(struct Board* board, struct Move* move)
+{
+    // checks whether a move "makes sense" - can't attack a piece that's not there, can't move on top of a piece without capturing
+    return move->attack_index < 0 ? !((board->white_pieces | board->black_pieces) & move->result) : (board->by_piece[move->attack_index] & move->result) != 0;
+}
+
+uint8_t is_equal_any(struct Move* move, struct ScoredMove* moves, uint8_t num_moves)
+{
+    for (uint8_t i = 0; i < num_moves; i++)
+    {
+        if (moves[i].exists && is_move_equal(move, &moves[i].move))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers);
 
 void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats)
@@ -191,7 +209,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     {
         struct ScoredMove current_move = i < 0 ? pass_in_move : killers[ply][i];
         // killers are shared by both colors when two bots play, so skip the other side's moves
-        if (i < 0 || (current_move.move.i / 6 == color && (current_move.move.initial & board->by_piece[current_move.move.i]) && check_move(board, &current_move.move)))
+        if (i < 0 || (current_move.move.i / 6 == color && (current_move.move.initial & board->by_piece[current_move.move.i]) && !is_equal_any(&current_move.move, ply_killers, num_killers) && valid_endpoint(board, &current_move.move) && check_move(board, &current_move.move)))
         {
             ply_killers[num_killers++] = current_move;
         }
@@ -214,18 +232,6 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     {
         tt_entry->bound = EXACT;
     }
-}
-
-uint8_t is_equal_any(struct Move* move, struct ScoredMove* moves, uint8_t num_moves)
-{
-    for (uint8_t i = 0; i < num_moves; i++)
-    {
-        if (moves[i].exists && is_move_equal(move, &moves[i].move))
-        {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
