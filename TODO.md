@@ -26,7 +26,7 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 - [x] **P3. Order captures by victim first (S).** Measured: 1.1x faster.
   - `simple_score` uses victim minus attacker, so a queen taking a rook (-400) ranks below a pawn taking a pawn (0). Use `victim * 16 - attacker`.
   - Promotions without a capture are treated as quiet moves. Put them with the captures.
-- [ ] **P4. Faster sliding-piece attacks (M).** Slider code took about half of the profile samples (with inlining turned off, so treat that as approximate).
+- [x] **P4. Faster sliding-piece attacks (M).** Measured: 1.4x faster. Slider code took about half of the profile samples (with inlining turned off, so treat that as approximate).
   - Replace `linear_ns` and `rook_component_ew` with lookup tables ("magic bitboards").
   - Replacing only the `mask_rows_left` and `mask_rows_right` loops gave no measurable gain.
 - [ ] **P5. Spend less on unlikely moves (M).** Every move currently gets an equal share of the budget.

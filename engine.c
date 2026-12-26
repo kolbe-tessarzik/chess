@@ -182,32 +182,21 @@ uint64_t get_all_pawn_moves(struct Board* board, struct Coord *pos, enum Color c
     return ret;
 }
 
+static inline uint64_t line_attacks(uint64_t occupied, uint64_t square, uint64_t line)
+{
+    uint64_t blockers = occupied & line;
+    uint64_t up = blockers - 2 * square;
+    uint64_t down = __builtin_bitreverse64(__builtin_bitreverse64(blockers) - 2 * __builtin_bitreverse64(square));
+    return (up ^ down) & line;
+}
+
 uint64_t linear_ns(struct Board* board, struct Coord* pos, enum Color color, uint64_t pure)
 {
     uint64_t my_pieces = color ? board->black_pieces : board->white_pieces;
+    uint64_t occupied = board->white_pieces | board->black_pieces;
+    uint64_t square = MASK_POS(pos);
 
-    // masked is 1 at every point on the pure line that has a piece
-    uint64_t masked = pure & (board->white_pieces | board->black_pieces);
-
-    // mask off the top section and the bottom section
-    uint64_t masked_top = masked & MASK_ROWS_TOP(pos->y);
-    uint64_t masked_bottom = masked & MASK_ROWS_BOTTOM(pos->y);
-
-    // MASK_ROWS_TOP selects lower rows; MASK_ROWS_BOTTOM selects upper rows.
-    // Find the nearest blocker in each direction, defaulting to the board edge.
-    uint8_t cut_row_top = masked_top ? __builtin_clzll(masked_top) / 8 : 7;
-    uint8_t cut_row_bottom = masked_bottom ? 7 - __builtin_ctzll(masked_bottom) / 8 : 0;
-
-    // Retain rows between the blockers, including their squares for capture filtering.
-    uint64_t mask_for_top = ~MASK_ROWS_TOP(cut_row_top);
-    uint64_t mask_for_bottom = ~MASK_ROWS_BOTTOM(cut_row_bottom);
-
-    pure &= mask_for_top & mask_for_bottom;
-
-    pure &= ~my_pieces;
-
-    return pure;
-
+    return (line_attacks(occupied, square, pure)) & ~my_pieces;
 }
 
 uint64_t rook_component_ns(struct Board* board, struct Coord* pos, enum Color color)
@@ -217,30 +206,7 @@ uint64_t rook_component_ns(struct Board* board, struct Coord* pos, enum Color co
 
 uint64_t rook_component_ew(struct Board* board, struct Coord* pos, enum Color color)
 {
-    uint64_t my_pieces = color ? board->black_pieces : board->white_pieces;
-
-    uint64_t pure = ROOK_EW_PURE(pos->y) & ~MASK_POS(pos);
-
-    // masked is 1 at every point on the pure line that has a piece
-    uint64_t masked = pure & (board->white_pieces | board->black_pieces);
-
-    // mask off the left section and the right section
-
-    uint64_t masked_left  = masked & mask_rows_left(pos->x);
-    uint64_t masked_right = masked & mask_rows_right(pos->x);
-
-    uint8_t cut_col_left  = masked_left ?  7 - __builtin_ctzll(masked_left ) % 8 : 0;
-    uint8_t cut_col_right = masked_right ?     __builtin_clzll(masked_right) % 8 : 7;
-
-    // Retain columns between the blockers, including their squares for capture filtering.
-    uint64_t mask_for_left  = ~mask_rows_left( cut_col_left );
-    uint64_t mask_for_right = ~mask_rows_right(cut_col_right);
-
-    pure &= mask_for_left & mask_for_right;
-
-    pure &= ~my_pieces;
-
-    return pure;
+    return linear_ns(board, pos, color, ROOK_EW_PURE(pos->y) & ~MASK_POS(pos));
 }
 
 uint64_t get_all_rook_moves_obstacles(struct Board* board, struct Coord *pos, enum Color color)
