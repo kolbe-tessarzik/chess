@@ -566,7 +566,7 @@ uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneW
 
     if (move->result & friendly_pieces)
     {
-        printf("Would land on friendly piece\n");
+        // printf("Would land on friendly piece\n");
         return 0;
     }
 

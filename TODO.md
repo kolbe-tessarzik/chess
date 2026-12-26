@@ -16,7 +16,7 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 
 ## Performance
 
-- [ ] **P1. Try "killer" moves first (S).** Measured: 2.8x faster on top of P2 and P3.
+- [x] **P1. Try "killer" moves first (S).** Measured: 2.8x faster on top of P2 and P3.
   - Quiet moves are searched in the order they are generated. Remember the last two quiet moves that caused a cutoff at each ply, and try those before other quiet moves.
   - Change: `minimax` in `bot.c`, where `alpha >= beta`. Size the array for the largest `max_ply`.
 - [x] **P2. Only test king safety when it can matter (S).** Measured: 1.8x faster.

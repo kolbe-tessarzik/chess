@@ -54,12 +54,16 @@ static uint64_t zob_piece[12][64], zob_castling[16], zob_black_to_move, zob_blac
 #define NUM_TT_BITS 20
 #define TT_LEN (1ULL << NUM_TT_BITS)
 #define TT_MASK (TT_LEN - 1)
+#define KILLERS_PER_PLY 2
+#define MAX_PLY_CAP 20
 
 // search limits; get_move sets these from the sliders before each search
 static int max_ply = 10;
 static int64_t max_budget_per_node = INT_MAX;
 
 struct TTEntry tt[TT_LEN] = {0};
+struct ScoredMove killers[MAX_PLY_CAP+1][KILLERS_PER_PLY] = {0};
+uint8_t pki[MAX_PLY_CAP+1] = {0}; // ply killer index
 
 static uint64_t splitmix64(uint64_t *state)
 {
@@ -149,7 +153,7 @@ int simple_score(struct Move* move)
     return victim_score * 16 - attacker_score;
 }
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *tt_move);
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers);
 
 void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats)
 {
@@ -181,7 +185,19 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
             }
         }
     }
-    minimax(board, ret_move, parent_color, color, score, alpha, beta, budget, ply, stats, &pass_in_move);
+    struct ScoredMove ply_killers[KILLERS_PER_PLY+1];
+    uint8_t num_killers = 0;
+    for (int8_t i = -pass_in_move.exists; i < KILLERS_PER_PLY; i++)
+    {
+        struct ScoredMove current_move = i < 0 ? pass_in_move : killers[ply][i];
+        // killers are shared by both colors when two bots play, so skip the other side's moves
+        if (i < 0 || (current_move.move.i / 6 == color && (current_move.move.initial & board->by_piece[current_move.move.i]) && check_move(board, &current_move.move)))
+        {
+            ply_killers[num_killers++] = current_move;
+        }
+    }
+
+    minimax(board, ret_move, parent_color, color, score, alpha, beta, budget, ply, stats, ply_killers, num_killers);
     tt_entry->zob_hash = board_hash;
     tt_entry->best = *ret_move;
     tt_entry->log2_budget = log2_budget(budget);
@@ -200,7 +216,19 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     }
 }
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *tt_move)
+uint8_t is_equal_any(struct Move* move, struct ScoredMove* moves, uint8_t num_moves)
+{
+    for (uint8_t i = 0; i < num_moves; i++)
+    {
+        if (moves[i].exists && is_move_equal(move, &moves[i].move))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
 {
 
     struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
@@ -278,7 +306,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     }
                 }
                 struct Move move = {board_index, MASK_POS(&pos), result, attack_index};
-                if ((tt_move->exists && is_move_equal(&move, &tt_move->move)) || (type != KING && !check_move_known(board, &move, &work)))
+                if (is_equal_any(&move, ply_killers, num_killers) || (type != KING && !check_move_known(board, &move, &work)))
                 {
                     continue;
                 }
@@ -296,8 +324,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         }
     }
 
-    uint8_t has_tt_move = tt_move->exists ? 1 : 0;
-    uint8_t num_moves = captures_found + quiet_moves_found + has_tt_move;
+    uint8_t num_moves = captures_found + quiet_moves_found + num_killers;
 
     if (!num_moves)
     {
@@ -334,13 +361,13 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         captures_scored[i] = (struct ScoredMove){.move = move, .score = simple_score(&move), .exists = 1};
     }
 
-    for (int16_t i = has_tt_move ? -1 : 0 ; i < (captures_found + quiet_moves_found); i++)
+    for (int16_t i = -num_killers; i < (captures_found + quiet_moves_found); i++)
     {
         struct Move move;
 
-        if (i == -1)
+        if (i < 0)
         {
-            move = tt_move->move;
+            move = ply_killers[i + num_killers].move;
         }
         else if (i < captures_found)
         {
@@ -408,6 +435,9 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
             if (alpha >= beta)
             {
                 // search window has closed; don't bother
+                // also, this move caused a search cutoff, so store it as a killer (if it's not already stored)
+                killers[ply][pki[ply]++] = best_so_far;
+                pki[ply] %= KILLERS_PER_PLY;
                 *ret_move = best_so_far;
                 return;
             }
@@ -567,7 +597,8 @@ int rook_file_score(struct Board* board, enum Color color)
         uint64_t file = ROOK_NS_PURE(pos.x);
         if (!(file & board->by_piece[color*6+PAWN]))
         {
-            // half-open: none of my pawns; open: no pawns at all
+            // this file definitely has none of my pawns, 10 centipawn reward
+            // If it has none of the enemy's pawns, 20 centipawn reward
             ret += (file & board->by_piece[(!color)*6+PAWN]) ? 10 : 20;
         }
     }
