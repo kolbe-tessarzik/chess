@@ -520,6 +520,55 @@ uint64_t get_bishop_blocking_mask(struct Board* board, struct Coord* king_pos, u
     return ret;
 }
 
+uint8_t any_square_attacked(struct Board* board, uint64_t squares, enum Color attacker_color)
+{
+    while (squares)
+    {
+        struct Coord pos;
+        pop_lsb_pos(&squares, &pos);
+        if (square_attacked(board, &pos, attacker_color))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// squares the king can castle to right now (0 if it can't castle)
+uint64_t get_castling_moves(struct Board* board, enum Color color)
+{
+    uint8_t shift = color * 56;
+    uint64_t rooks = board->by_piece[color*6 + ROOK];
+    uint64_t occupied = board->white_pieces | board->black_pieces;
+
+    // the rook must still be on its home square, and every square between it and the king must be empty
+    uint8_t can_qs = GET_BOOL(board->castling_rights, color*2)   && (rooks & (0b10000000ULL << shift)) && !(occupied & (0b01110000ULL << shift));
+    uint8_t can_ks = GET_BOOL(board->castling_rights, color*2+1) && (rooks & (0b00000001ULL << shift)) && !(occupied & (0b00000110ULL << shift));
+
+    if (!can_qs && !can_ks)
+    {
+        return 0ULL;
+    }
+
+    // the king can't castle out of check
+    if (any_square_attacked(board, board->by_piece[color*6 + KING], !color))
+    {
+        return 0ULL;
+    }
+
+    // only the squares the king crosses or lands on must be safe, so the b-file square may be attacked
+    uint64_t ret = 0ULL;
+    if (can_qs && !any_square_attacked(board, 0b00110000ULL << shift, !color))
+    {
+        ret |= wqs_castle.result << shift;
+    }
+    if (can_ks && !any_square_attacked(board, 0b00000110ULL << shift, !color))
+    {
+        ret |= wks_castle.result << shift;
+    }
+    return ret;
+}
+
 uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneWork* work)
 {
     // must pass in move with non-zero initial and result values
@@ -541,8 +590,6 @@ uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneW
 
     uint8_t index = __builtin_ctzll(board->by_piece[(color)*6 + KING]);
     struct Coord king_pos = INDEX_TO_POS(index);
-
-    uint8_t is_castle = 0;
 
     if (move->i % 6 != KING)
     {
@@ -569,51 +616,6 @@ uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneW
             }
         }
     }
-    else
-    {
-        // the rook must still be on its home square
-        uint64_t rooks = board->by_piece[(color)*6 + ROOK];
-        uint8_t has_qs_rook = (rooks & (0b10000000ULL << (color)*56)) != 0;
-        uint8_t has_ks_rook = (rooks & (0b00000001ULL << (color)*56)) != 0;
-        uint8_t is_qs_castle = (has_qs_rook && GET_BOOL(board->castling_rights, (color)*2) && move->result & (color ? bqs_castle.result : wqs_castle.result));
-        uint8_t is_ks_castle = (has_ks_rook && GET_BOOL(board->castling_rights, (color)*2+1) && move->result & (color ? bks_castle.result : wks_castle.result));
-        uint64_t mask = 0;
-        // check squares between
-
-        if (is_qs_castle)
-        {
-            mask = 0b01110000ULL << (color)*56;
-        }
-        else if (is_ks_castle)
-        {
-            mask = 0b00000110ULL << (color)*56;
-        }
-
-        if (is_ks_castle || is_qs_castle)
-        {
-            if (!(mask & (board->white_pieces | board->black_pieces)) && !square_attacked(board, &INDEX_TO_POS(__builtin_ctzll(move->initial)), !(color)))
-            {
-                struct Board test_board = make_temp_move(board, move);
-                // no obstructions
-                while (mask)
-                {
-                    struct Coord pos;
-                    pop_lsb_pos(&mask, &pos);
-                    if (square_attacked(&test_board, &pos, !color))
-                    {
-                        return 0;
-                    }
-                }
-            }
-            else
-            {
-                return 0;
-            }
-
-        }
-
-        is_castle = is_ks_castle || is_qs_castle;
-    }
 
     switch (move->i % 6)
     {
@@ -624,7 +626,7 @@ uint8_t check_move_known(struct Board* board, struct Move* move, struct PredoneW
         case QUEEN:
             return ((ROOK_PURE(initial_pos, result_pos) || BISHOP_PURE(initial_pos, result_pos)) && (move->result & (get_all_rook_moves_obstacles(board, &initial_pos, color) | get_all_bishop_moves_obstacles(board, &initial_pos, color))));
         case KING:
-            return is_castle || (move->result & check_king_move_threats(board, &king_pos, (uint8_t)(color))) != 0;
+            return (move->result & (check_king_move_threats(board, &king_pos, color) | get_castling_moves(board, color))) != 0;
         case KNIGHT:
             return KNIGHT_PURE(initial_pos, result_pos);
         case PAWN:

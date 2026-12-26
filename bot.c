@@ -292,7 +292,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     break;
 
                 case KING:
-                    mask = check_king_move_threats(board, &pos, color);
+                    mask = check_king_move_threats(board, &pos, color) | get_castling_moves(board, color);
                     break;
             }
 
