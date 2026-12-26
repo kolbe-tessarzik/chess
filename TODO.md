@@ -23,7 +23,7 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
   - The bot runs the full `check_move` on every move it generates, which recomputes the piece's moves and copies the board.
   - A non-king move can only expose the king if the king is already in check, or the piece starts on a line with the king. Skip the test otherwise. King moves are already checked by `check_king_move_threats`.
   - Watch out: en passant (Q8) removes two pieces from a row, so always test it.
-- [ ] **P3. Order captures by victim first (S).** Measured: 1.1x faster.
+- [x] **P3. Order captures by victim first (S).** Measured: 1.1x faster.
   - `simple_score` uses victim minus attacker, so a queen taking a rook (-400) ranks below a pawn taking a pawn (0). Use `victim * 16 - attacker`.
   - Promotions without a capture are treated as quiet moves. Put them with the captures.
 - [ ] **P4. Faster sliding-piece attacks (M).** Slider code took about half of the profile samples (with inlining turned off, so treat that as approximate).

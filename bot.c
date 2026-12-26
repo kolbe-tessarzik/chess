@@ -146,7 +146,7 @@ int simple_score(struct Move* move)
     int attacker_score = score_for_piece[move->i % 6];
     int victim_score = score_for_piece[move->attack_index % 6];
 
-    return victim_score - attacker_score;
+    return victim_score * 16 - attacker_score;
 }
 
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *tt_move);
