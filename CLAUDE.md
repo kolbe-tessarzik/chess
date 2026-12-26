@@ -1,1 +1,2 @@
-Always provide a diff of changes made.
+Always provide a diff of changes made (with line numbers if possible).
+If working on a separate branch, make sure to remind user to have you merge it to main.
