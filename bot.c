@@ -469,9 +469,12 @@ void get_move(struct Board* board, struct Move* ret, enum Color color, int new_m
     // {
     //     depth = 6;
     // }
-    struct ScoredMove suggested_best = {{0, 0, 0, -1}, 0, 0};
     minimax_wrapper(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, budget, 0, &stats);
     printf("Leaf branch depth: shallowest=%d, deepest=%d plies (%d leaves)\n",
            stats.shallowest_leaf, stats.deepest_leaf, stats.leaves);
+    if (ret_scored.score > MATE_SCORE)
+    {
+        printf("FORCED MATE: M%d\n", (INT_MAX - ret_scored.score + 1) / 2);
+    }
     *ret = ret_scored.move;
 }
