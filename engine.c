@@ -341,50 +341,134 @@ uint8_t square_attacked(struct Board *board, struct Coord *test_pos, enum Color 
 
 // }
 
-uint64_t check_king_move_threats(struct Board *board, struct Coord *pos, enum Color color)
+uint64_t king_masks[8][8];
+uint64_t pawn_masks[2][8][8];
+
+uint64_t get_all_king_moves(struct Coord *pos)
 {
-    uint64_t origin = MASK_POS(pos);
-    uint64_t my_pieces = color ? board->black_pieces : board->white_pieces;
-    uint8_t king_index = color * 6 + KING;
-    uint8_t enemy_start = (!color) * 6;
-    uint64_t ret = 0ULL;
+    return king_masks[pos->y][pos->x];
+}
 
-    for (int8_t x = pos->x - 1; x <= pos->x + 1; x++)
+void init_king_attack_masks()
+{
+    for (uint8_t x = 0; x < 8; x++)
     {
-        for (int8_t y = pos->y - 1; y <= pos->y + 1; y++)
+        for (uint8_t y = 0; y < 8; y++)
         {
-            struct Coord test_pos = {x, y};
-            if (!BOARD_CHECK(&test_pos))
+            struct Coord pos = {x, y};
+            uint64_t mask = 0ULL;
+            for (int8_t x_diff = -1; x_diff <= 1; x_diff++)
             {
-                continue;
-            }
-            uint64_t destination = MASK_POS(&test_pos);
-            if (destination == origin || (destination & my_pieces) ||
-                (destination & board->by_piece[enemy_start + KING]))
-            {
-                continue;
+                for (int8_t y_diff = -1; y_diff <= 1; y_diff++)
+                {
+                    struct Coord test_pos = {x + x_diff, y + y_diff};
+                    if (!BOARD_CHECK(&test_pos))
+                    {
+                        continue;
+                    }
+                    mask |= MASK_POS(&test_pos);
+                }
             }
 
-            // Keep both board representations consistent while testing the move.
-            struct Board candidate = *board;
-            for (uint8_t i = enemy_start; i < enemy_start + 6; i++)
-            {
-                candidate.by_piece[i] &= ~destination;
-                redo_board(&candidate);
-            }
-            candidate.by_piece[king_index] &= ~origin;
-            candidate.by_piece[king_index] |= destination;
+            king_masks[y][x] = mask;
+            // generate left pawn mask
+            uint64_t left_mask = mask << 1 & ~0x0101010101010101ULL;
+            // generate right pawn mask
+            uint64_t right_mask = mask >> 1 & ~0x8080808080808080ULL;
+            pawn_masks[0][y][x] = left_mask;
+            pawn_masks[1][y][x] = right_mask;
 
-            redo_board(&candidate);
-
-            if (!square_attacked(&candidate, &test_pos, !color))
-            {
-                ret |= destination;
-            }
         }
     }
+}
 
-    return ret;
+uint64_t check_king_move_threats(struct Board *board, struct Coord *pos, enum Color color)
+{
+    enum Color enemy_color = !color;
+
+    static uint8_t ready = 0;
+    if (!ready)
+    {
+        init_king_attack_masks();
+        ready = 1;
+    }
+
+    uint64_t mask_to_check = king_masks[pos->y][pos->x] & ~(color ? board->black_pieces : board->white_pieces);
+
+    // knights, kings and sliders
+    struct Board king_removed = *board;
+    king_removed.by_piece[color*6+KING] = 0ULL;
+    king_removed.white_pieces &= ~MASK_POS(pos);
+    king_removed.black_pieces &= ~MASK_POS(pos);
+
+    for (enum PieceType piece = 0; piece < 6; piece++)
+    {
+        if (piece == QUEEN)
+        {
+            // skip the queen because it's like a rook and a bishop
+            continue;
+        }
+
+        uint64_t relevant_mask = board->by_piece[enemy_color*6+piece] | (piece == ROOK || piece == BISHOP ? board->by_piece[enemy_color*6+QUEEN] : 0ULL);
+
+        switch (piece)
+        {
+            case PAWN:
+                {
+                    uint64_t left_pawn_mask  = pawn_masks[0][pos->y][pos->x];
+                    uint64_t right_pawn_mask = pawn_masks[1][pos->y][pos->x];
+                    if (!color)
+                    {
+                        // black
+                        left_pawn_mask  <<= 8;
+                        right_pawn_mask <<= 8;
+                        mask_to_check &= ~((relevant_mask & left_pawn_mask) >> 9 | (relevant_mask & right_pawn_mask) >> 7);
+                    }
+                    else
+                    {
+                        // white
+                        left_pawn_mask  >>= 8;
+                        right_pawn_mask >>= 8;
+                        mask_to_check &= ~((relevant_mask & left_pawn_mask) << 7 | (relevant_mask & right_pawn_mask) << 9);
+                    }
+                }
+                break;
+            default:
+
+                while (relevant_mask)
+                {
+                    struct Coord attacker_pos;
+                    pop_lsb_pos(&relevant_mask, &attacker_pos);
+                    uint64_t attack_mask = 0ULL;
+                    switch (piece)
+                    {
+                        case KNIGHT:
+                            attack_mask = get_all_knight_moves(&attacker_pos);
+                            break;
+                        case ROOK:
+                            // passing color rather than enemy color because the enemy can protect their own pieces
+                            attack_mask = get_all_rook_moves_obstacles(&king_removed, &attacker_pos, color);
+                            break;
+                        case BISHOP:
+                            attack_mask = get_all_bishop_moves_obstacles(&king_removed, &attacker_pos, color) & ~MASK_POS(&attacker_pos);
+                            break;
+                        case KING:
+                            attack_mask = get_all_king_moves(&attacker_pos);
+                            break;
+                        default:
+                            break;
+                    }
+                    mask_to_check &= ~attack_mask;
+                }
+                break;
+        }
+
+        if (!mask_to_check)
+        {
+            break;
+        }
+    }
+    return mask_to_check;
 }
 
 void make_temp_move_ip(struct Board* board, struct Move* move)
