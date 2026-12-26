@@ -2,6 +2,7 @@ import pygame as pg # pyright: ignore[reportMissingImports]
 from board import Board, Game, Color, Player
 import bot
 import engine
+from sliders import ROW_HEIGHT, Slider, SliderPanel
 
 class HumanPlayer(Player):
     def __init__(self, color: Color):
@@ -44,15 +45,26 @@ class HumanPlayer(Player):
 
 if __name__ == "__main__":
 
-    game = Game(players=(HumanPlayer(Color.WHITE), bot.Bot(Color.BLACK)))
+    pg.font.init()
 
-    screen = pg.display.set_mode((800, 800))
+    bot_player = bot.Bot(Color.BLACK)
+    game = Game(players=(HumanPlayer(Color.WHITE), bot_player))
+
+    ply_slider = Slider("Max ply", 1, 20, bot_player.max_ply)
+    budget_slider = Slider("Budget", 10**4, 10**12, bot_player.budget, log=True)
+    node_budget_slider = Slider("Max budget per node", 10**3, 10**10, bot_player.max_budget_per_node, log=True)
+    sliders = [ply_slider, budget_slider, node_budget_slider]
+    panel = SliderPanel(pg.Rect(0, 800, 800, ROW_HEIGHT * len(sliders)), sliders)
+
+    screen = pg.display.set_mode((800, panel.rect.bottom))
 
     clock = pg.time.Clock()
 
     running = True
     while running:
         for event in pg.event.get():
+            if panel.handle_event(event):
+                continue
             match event.type:
                 case pg.QUIT:
                     running = False
@@ -64,9 +76,14 @@ if __name__ == "__main__":
                 case _:
                     pass
 
+        bot_player.max_ply = ply_slider.value
+        bot_player.budget = budget_slider.value
+        bot_player.max_budget_per_node = node_budget_slider.value
+
         game.update()
         if game.winner:
             break
         game.draw(screen)
+        panel.draw(screen)
         pg.display.flip()
         clock.tick(60)

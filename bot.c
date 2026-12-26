@@ -55,7 +55,9 @@ static uint64_t zob_piece[12][64], zob_castling[16], zob_black_to_move, zob_blac
 #define TT_LEN (1ULL << NUM_TT_BITS)
 #define TT_MASK (TT_LEN - 1)
 
-#define MAX_BUDGET_PER_NODE INT_MAX
+// search limits; get_move sets these from the sliders before each search
+static int max_ply = 10;
+static int64_t max_budget_per_node = INT_MAX;
 
 struct TTEntry tt[TT_LEN] = {0};
 
@@ -147,8 +149,6 @@ int simple_score(struct Move* move)
     return victim_score - attacker_score;
 }
 
-const uint8_t MAX_PLY = 10;
-
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *tt_move);
 
 void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats)
@@ -162,7 +162,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     {
         pass_in_move = tt_entry->best;
         // can check for forced mate as well, since that will never reach a higher magnitude score
-        if ((tt_entry->best.score > MATE_SCORE || tt_entry->best.score < -MATE_SCORE) || tt_entry->log2_budget >= log2_budget(budget) && tt_entry->plys_left >= (MAX_PLY - ply))
+        if ((tt_entry->best.score > MATE_SCORE || tt_entry->best.score < -MATE_SCORE) || tt_entry->log2_budget >= log2_budget(budget) && tt_entry->plys_left >= (max_ply - ply))
         {
             if (tt_entry->bound == EXACT)
             {
@@ -185,7 +185,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     tt_entry->zob_hash = board_hash;
     tt_entry->best = *ret_move;
     tt_entry->log2_budget = log2_budget(budget);
-    tt_entry->plys_left = MAX_PLY - ply;
+    tt_entry->plys_left = max_ply - ply;
     if (ret_move->score <= alpha)
     {
         tt_entry->bound = UPPER;
@@ -304,7 +304,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         return;
     }
 
-    if (budget < num_moves || ply >= MAX_PLY)
+    if (budget < num_moves || ply >= max_ply)
     {
         record_leaf(stats, ply);
         best_so_far.score = score(board, parent_color);
@@ -313,9 +313,9 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
     }
 
     int64_t budget_per_node = budget / num_moves;
-    if (budget_per_node > MAX_BUDGET_PER_NODE)
+    if (budget_per_node > max_budget_per_node)
     {
-        budget_per_node = MAX_BUDGET_PER_NODE;
+        budget_per_node = max_budget_per_node;
     }
     struct ScoredMove captures_scored[100];
     for (uint8_t i = 0; i < captures_found; i++)
@@ -448,8 +448,11 @@ int score_board_material(struct Board* board, enum Color color)
     return ret;
 }
 
-void get_move(struct Board* board, struct Move* ret, enum Color color)
+void get_move(struct Board* board, struct Move* ret, enum Color color, int new_max_ply, int64_t budget, int64_t new_max_budget_per_node)
 {
+    max_ply = new_max_ply;
+    max_budget_per_node = new_max_budget_per_node;
+
     static int ready = 0;
     if (!ready)
     {
@@ -458,7 +461,6 @@ void get_move(struct Board* board, struct Move* ret, enum Color color)
     }
     struct ScoredMove ret_scored;
     struct SearchStats stats = {0, 0, 0};
-    int64_t budget = 50000000000;
     // if (__builtin_popcountll(board->white_pieces | board->black_pieces) <= 10)
     // {
     //     depth = 6;
