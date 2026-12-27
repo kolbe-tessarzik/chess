@@ -234,22 +234,11 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     }
 }
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
+// finds the legal moves that land on one of the target squares, except the ones in skip
+void generate_moves(struct Board *board, enum Color color, uint8_t in_check, uint64_t targets, struct ScoredMove *skip, uint8_t num_skip, struct Move *captures, uint8_t *captures_found, struct Move *quiet_moves, uint8_t *quiet_moves_found)
 {
-
-    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
-
-    uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
-
-    struct Move captures[220];
-    struct Move quiet_moves[220];
-    uint8_t captures_found = 0;
-    uint8_t quiet_moves_found = 0;
-
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
     uint8_t enemy_start = (!color) * 6;
-
-    uint8_t in_check = square_attacked(board, &king_pos, !color);
     struct PredoneWork work = {
         1,
         in_check,
@@ -296,7 +285,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     break;
             }
 
-            mask &= my_pieces_inverted;
+            mask &= targets;
 
             while (mask)
             {
@@ -312,23 +301,153 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
                     }
                 }
                 struct Move move = {board_index, MASK_POS(&pos), result, attack_index};
-                if (is_equal_any(&move, ply_killers, num_killers) || (type != KING && !check_move_known(board, &move, &work)))
+                if (is_equal_any(&move, skip, num_skip) || (type != KING && !check_move_known(board, &move, &work)))
                 {
                     continue;
                 }
 
                 if (attack_index != -1)
                 {
-                    captures[captures_found++] = move;
+                    captures[(*captures_found)++] = move;
                 }
                 else
                 {
-                    quiet_moves[quiet_moves_found++] = move;
+                    quiet_moves[(*quiet_moves_found)++] = move;
                 }
-                budget--; // cost for generating node
             }
         }
     }
+}
+
+#define QUIET_MARGIN 200
+int quiesce(struct Board* board, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta)
+{
+    uint8_t is_parent = color == parent_color;
+    struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+    uint8_t in_check = square_attacked(board, &king_pos, !color);
+    int best = is_parent ? INT_MIN : INT_MAX; // stays like this if it's checkmate
+    int no_action_score;
+    if (!in_check)
+    {
+        // don't "make" anybody capture if it's bad for them
+        no_action_score = score(board, parent_color);
+        best = no_action_score; // best starts at this; it's the best we've seen so far
+        if (is_parent && best > alpha)
+        {
+            alpha = best;
+        }
+        else if (!is_parent && best < beta)
+        {
+            beta = best;
+        }
+        if (alpha >= beta)
+        {
+            return best;
+        }
+    }
+
+    uint64_t my_pieces = color ? board->black_pieces : board->white_pieces;
+    uint64_t enemy_pieces = color ? board->white_pieces : board->black_pieces;
+
+    // only look at captures, unless in check, in which case look at every possible move
+    uint64_t targets = in_check ? ~my_pieces : enemy_pieces;
+    struct Move captures[100];
+    struct Move quiet_moves[100];
+    uint8_t captures_found = 0;
+    uint8_t quiet_moves_found = 0;
+
+    generate_moves(board, color, in_check, targets, 0, 0, captures, &captures_found, quiet_moves, &quiet_moves_found);
+    for (uint8_t i = 0; i < captures_found + quiet_moves_found; i++)
+    {
+        struct Move move;
+        if (i < captures_found)
+        {
+            // most valuable victim first
+            uint8_t best_index = i;
+            for (uint8_t j = i + 1; j < captures_found; j++)
+            {
+                if (simple_score(&captures[j]) > simple_score(&captures[best_index]))
+                {
+                    best_index = j;
+                }
+            }
+            move = captures[best_index];
+            captures[best_index] = captures[i];
+        }
+        else
+        {
+            move = quiet_moves[i - captures_found];
+        }
+
+        if (!in_check)
+        {
+            int victim = score_for_piece[move.attack_index % 6];
+            // now we need a lot of way to skip to save compute
+
+            if (is_parent ? (no_action_score + victim + QUIET_MARGIN <= alpha) : (no_action_score - victim - QUIET_MARGIN >= beta))
+            {
+                // even if we took this piece for free (w/ +200 position points), it would still be worse than a move we've already found
+                continue;
+            }
+
+            struct Coord target_pos = INDEX_TO_POS(__builtin_ctzll(move.result));
+            if (score_for_piece[move.i % 6] > victim + 50 && square_attacked(board, &target_pos, !color))
+            {
+                // my piece is more valuable than this one, and it's defended
+                continue;
+            }
+        }
+
+        // Yay! Recursion!
+        // Test the move with quiesence search again
+        struct Board test_board = make_temp_move(board, &move);
+        int move_score = quiesce(&test_board, parent_color, !color, score, alpha, beta);
+
+        // the usual mate decay
+        if (move_score > MATE_SCORE)
+        {
+            move_score -= 1;
+        }
+        else if (move_score < -MATE_SCORE)
+        {
+            move_score += 1;
+        }
+        if (is_parent ? move_score > best : move_score < best)
+        {
+            best = move_score;
+        }
+        if (is_parent && best > alpha)
+        {
+            alpha = best;
+        }
+        else if (!is_parent && best < beta)
+        {
+            beta = best;
+        }
+        if (alpha >= beta)
+        {
+            break;
+        }
+    }
+    return best;
+}
+
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, int64_t budget, int ply, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
+{
+    struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
+    uint8_t in_check = square_attacked(board, &king_pos, !color);
+
+    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
+
+    uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
+
+    struct Move captures[220];
+    struct Move quiet_moves[220];
+    uint8_t captures_found = 0;
+    uint8_t quiet_moves_found = 0;
+
+    generate_moves(board, color, in_check, my_pieces_inverted, ply_killers, num_killers, captures, &captures_found, quiet_moves, &quiet_moves_found);
+    budget -= captures_found + quiet_moves_found; // cost for generating the moves
 
     uint8_t num_moves = captures_found + quiet_moves_found + num_killers;
 
@@ -350,7 +469,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
     if (budget < num_moves || ply >= max_ply)
     {
         record_leaf(stats, ply);
-        best_so_far.score = score(board, parent_color);
+        best_so_far.score = quiesce(board, parent_color, color, score, alpha, beta);
         *ret_move = best_so_far;
         return;
     }
@@ -415,7 +534,16 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         else
         {
             record_leaf(stats, ply + 1);
-            move_score = score(&test_board, parent_color);
+            move_score = quiesce(&test_board, parent_color, !color, score, alpha, beta);
+            if (move_score > MATE_SCORE)
+            {
+                move_score -= 1;
+            }
+            else if (move_score < -MATE_SCORE)
+            {
+                move_score += 1;
+            }
+
         }
 
         if (!best_so_far.exists || ((color == parent_color) ? move_score > best_so_far.score : move_score < best_so_far.score))
