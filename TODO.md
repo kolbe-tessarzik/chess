@@ -52,7 +52,6 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 
 - [ ] **Q3. End the game on checkmate and stalemate (M).** Confirmed: `game.winner` is never set. If the bot is mated, it returns an empty move and the game keeps asking it for another.
   - Add an engine function that reports whether a side has any legal move and whether it is in check.
-  - Watch out: `if game.winner:` would miss a White win, because `Color.WHITE` is 0. Use `is not None`, and store draws separately.
 - [x] **Q4. Fix castling (S to M).** Two confirmed problems:
   - The bot never castles, because its move generator does not include it.
   - Legal queenside castling is refused when only the b-file square is attacked. That square must be empty, but it may be attacked. `check_move` uses one mask for both tests; it needs two.
