@@ -51,7 +51,7 @@ uint8_t is_move_equal(struct Move* a, struct Move* b)
 
 static uint64_t zob_piece[12][64], zob_castling[16], zob_black_to_move, zob_black_is_parent;
 
-#define NUM_TT_BITS 20
+#define NUM_TT_BITS 23
 #define TT_LEN (1ULL << NUM_TT_BITS)
 #define TT_MASK (TT_LEN - 1)
 #define KILLERS_PER_PLY 2
@@ -180,7 +180,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
 
     struct ScoredMove pass_in_move = {{0, 0, 0, -1}, 0, 0};
 
-    if (tt_entry->bound != NONE && tt_entry->zob_hash == board_hash)
+    if (tt_entry->bound != NONE && tt_entry->zob_hash == board_hash && (ply > 0 || tt_entry->best.exists))
     {
         pass_in_move = tt_entry->best;
         // can check for forced mate as well, since that will never reach a higher magnitude score
@@ -234,7 +234,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     }
 }
 
-// finds the legal moves that land on one of the target squares, except the ones in skip
+// get all legal moves (that land on a set of targets), skipping those already evaluated
 void generate_moves(struct Board *board, enum Color color, uint8_t in_check, uint64_t targets, struct ScoredMove *skip, uint8_t num_skip, struct Move *captures, uint8_t *captures_found, struct Move *quiet_moves, uint8_t *quiet_moves_found)
 {
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
@@ -678,7 +678,6 @@ struct PositionalReward king_active[2] = {
     {0x007E7E7E7E7E7E00ULL, 5}, // b2 to g7 (adds to the one above)
 };
 
-// Pawn structure: these depend on other pawns, so a mask per square isn't enough.
 int pawn_structure_score(struct Board* board, enum Color color)
 {
     uint64_t my_pawns = board->by_piece[color*6+PAWN];
@@ -734,7 +733,7 @@ int rook_file_score(struct Board* board, enum Color color)
         uint64_t file = ROOK_NS_PURE(pos.x);
         if (!(file & board->by_piece[color*6+PAWN]))
         {
-            // this file definitely has none of my pawns, 10 centipawn reward
+            // this file definitely has none of my pawns, at least 10 centipawn reward
             // If it has none of the enemy's pawns, 20 centipawn reward
             ret += (file & board->by_piece[(!color)*6+PAWN]) ? 10 : 20;
         }
@@ -742,7 +741,6 @@ int rook_file_score(struct Board* board, enum Color color)
     return ret;
 }
 
-// Adds up the ideas for one side.
 int extra_positional_score(struct Board* board, enum Color color)
 {
     int ret = 0;
@@ -762,14 +760,13 @@ int extra_positional_score(struct Board* board, enum Color color)
         ret += apply_pos_reward(board, color*6+KING, king_active, 2);
     }
 
-    // bishop pair: together they cover both square colors
+    // bishop pair good b/c they get all square
     if (__builtin_popcountll(board->by_piece[color*6+BISHOP]) >= 2)
     {
         ret += 30;
     }
     return ret;
 }
-// ---------------------------------------------------------------------------
 
 int score_board_material(struct Board* board, enum Color color)
 {
