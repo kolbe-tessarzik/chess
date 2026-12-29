@@ -1,0 +1,150 @@
+Results from December 28, 2026
+
+RATING
+The committed bot (6533d2f) with the old sliders at maximum: 20 plies, budget 10^12, no per-node limit. Opponents had 60 s + 0.5 s per move.
+Estimate over 45 games: about 1660 on the CCRL Blitz scale, 95% range 1560 to 1760.
+Two games marked None below were voided by a referee bug (since fixed) while the opponent was winning; the estimate counts them as losses.
+Published ratings come from the READMEs of github.com/deanmchris/blunder and github.com/lithander/MinimalChessEngine.
+Stockfish 19 used UCI_LimitStrength, which its wiki says is calibrated at 120 s + 1 s and anchored to CCRL 40/4.
+
+Stockfish at 1900 0 mate | 64 plies, bot 1.14s average, 5.9s slowest
+MinimalChess 0.4.1 0 mate | 140 plies, bot 1.27s average, 3.8s slowest
+Blunder 4.0.0 0.5 repetition | 78 plies, bot 1.50s average, 5.8s slowest
+Stockfish at 1600 1 mate | 55 plies, bot 2.14s average, 8.7s slowest
+MinimalChess 0.5 0.5 repetition | 59 plies, bot 1.47s average, 4.3s slowest
+Stockfish at 2200 0 mate | 166 plies, bot 1.23s average, 8.8s slowest
+MinimalChess 0.3 0.5 repetition | 153 plies, bot 0.69s average, 4.4s slowest
+Blunder 7.2.0 0 mate | 86 plies, bot 1.25s average, 5.1s slowest
+MinimalChess 0.4.1 0 mate | 89 plies, bot 1.36s average, 4.1s slowest
+Stockfish at 1900 0 mate | 117 plies, bot 1.07s average, 5.6s slowest
+Blunder 4.0.0 0 mate | 179 plies, bot 1.27s average, 5.6s slowest
+Stockfish at 1600 0 mate | 247 plies, bot 0.94s average, 4.3s slowest
+Stockfish at 2200 1 mate | 58 plies, bot 2.23s average, 6.3s slowest
+MinimalChess 0.5 0 mate | 79 plies, bot 1.98s average, 10.9s slowest
+MinimalChess 0.3 1 mate | 80 plies, bot 1.85s average, 9.7s slowest
+Blunder 7.2.0 0 mate | 73 plies, bot 2.12s average, 15.9s slowest
+Stockfish at 1600 1 mate | 61 plies, bot 2.23s average, 5.3s slowest
+Blunder 4.0.0 0 mate | 130 plies, bot 0.89s average, 3.1s slowest
+Blunder 4.0.0 0.5 repetition | 79 plies, bot 1.12s average, 4.3s slowest
+Stockfish at 1600 0.5 repetition | 82 plies, bot 1.24s average, 4.8s slowest
+MinimalChess 0.4.1 0 mate | 158 plies, bot 1.48s average, 5.4s slowest
+Stockfish at 1600 0 mate | 66 plies, bot 2.13s average, 6.0s slowest
+MinimalChess 0.3 1 mate | 83 plies, bot 1.61s average, 7.1s slowest
+Stockfish at 1600 1 mate | 54 plies, bot 2.66s average, 7.2s slowest
+Blunder 4.0.0 1 mate | 45 plies, bot 3.57s average, 10.9s slowest
+MinimalChess 0.4.1 None opponent played f7f8Q in 3Q4/k4P2/8/3p2K1/3P4/2P3P1/1P6/8 w - - 1 1 | 102 plies, bot 0.00s average, 0.0s slowest
+Blunder 4.0.0 1 mate | 118 plies, bot 2.03s average, 11.1s slowest
+Stockfish at 1900 0 mate | 180 plies, bot 0.93s average, 4.7s slowest
+MinimalChess 0.4.1 0 mate | 138 plies, bot 1.13s average, 5.2s slowest
+Blunder 4.0.0 0.5 repetition | 90 plies, bot 1.49s average, 9.0s slowest
+Stockfish at 1600 0.5 repetition | 53 plies, bot 1.66s average, 4.5s slowest
+Blunder 4.0.0 0 mate | 293 plies, bot 0.73s average, 3.5s slowest
+Stockfish at 1600 1 mate | 46 plies, bot 4.51s average, 11.0s slowest
+MinimalChess 0.3 0.5 repetition | 105 plies, bot 1.03s average, 3.8s slowest
+MinimalChess 0.4.1 None opponent played d7d8Q in 1k6/p2P2pp/4p3/5p2/8/P7/5PPP/6K1 w - - 0 1 | 58 plies, bot 0.00s average, 0.0s slowest
+Stockfish at 1900 0 mate | 203 plies, bot 0.73s average, 8.8s slowest
+Stockfish at 1600 1 mate | 83 plies, bot 3.37s average, 18.1s slowest
+Blunder 4.0.0 0 mate | 100 plies, bot 1.34s average, 8.4s slowest
+MinimalChess 0.4.1 1 mate | 113 plies, bot 0.89s average, 3.4s slowest
+Stockfish at 1600 0.5 repetition | 72 plies, bot 1.18s average, 4.7s slowest
+Blunder 4.0.0 0 mate | 211 plies, bot 0.71s average, 4.4s slowest
+MinimalChess 0.3 0.5 repetition | 69 plies, bot 2.03s average, 7.0s slowest
+Stockfish at 1900 1 mate | 69 plies, bot 4.06s average, 24.2s slowest
+Stockfish at 1600 0.5 repetition | 34 plies, bot 1.73s average, 4.2s slowest
+Blunder 4.0.0 0.5 repetition | 194 plies, bot 1.04s average, 4.3s slowest
+
+IDEAS
+Each played the current bot (ply cap version) at equal time. Both sides used iterative deepening, which the real bot does not have yet.
+
+Single ideas: 40 ms per move, 3 lanes
+settled early: soft-8
+settled early: soft-3
+repeat        108 games  +40 =53 -15   61.6%  Elo   +82 (+36 to +130)  z +3.6  depth 5.65 vs 5.65  {'mate': 7, 'adjudicated': 48, 'repetition': 48, 'material': 2, '50-move': 2, 'stalemate': 1}
+passed        108 games  +38 =55 -15   60.6%  Elo   +75 (+30 to +123)  z +3.3  depth 5.40 vs 5.40  {'adjudicated': 42, 'mate': 11, 'repetition': 53, 'material': 2}
+lmr           114 games  +37 =61 -16   59.2%  Elo   +65 (+22 to +109)  z +3.0  depth 7.13 vs 5.36  {'repetition': 61, 'adjudicated': 46, 'mate': 7}
+leaf          112 games  +38 =56 -18   58.9%  Elo   +63 (+18 to +110)  z +2.8  depth 5.74 vs 5.46  {'repetition': 52, 'adjudicated': 39, 'material': 4, 'mate': 17}
+mobility      108 games  +32 =59 -17   56.9%  Elo   +49 (+5 to +94)  z +2.2  depth 5.32 vs 5.44  {'repetition': 58, 'adjudicated': 38, 'mate': 11, 'material': 1}
+king-safe     108 games  +34 =54 -20   56.5%  Elo   +45 (-1 to +93)  z +1.9  depth 5.39 vs 5.42  {'adjudicated': 44, 'repetition': 51, 'mate': 10, '50-move': 1, 'material': 2}
+null          108 games  +36 =48 -24   55.6%  Elo   +39 (-10 to +89)  z +1.6  depth 6.18 vs 5.56  {'adjudicated': 51, 'repetition': 47, 'mate': 9, 'material': 1}
+futility      108 games  +32 =56 -20   55.6%  Elo   +39 (-6 to +85)  z +1.7  depth 5.88 vs 5.44  {'mate': 14, 'adjudicated': 38, 'repetition': 56}
+history       108 games  +34 =51 -23   55.1%  Elo   +36 (-12 to +84)  z +1.5  depth 5.60 vs 5.52  {'repetition': 50, 'adjudicated': 46, 'mate': 11, 'material': 1}
+check-ext     111 games  +32 =56 -23   54.1%  Elo   +28 (-17 to +74)  z +1.2  depth 5.12 vs 5.44  {'mate': 12, 'repetition': 55, 'adjudicated': 43, 'material': 1}
+cheap-eval    108 games  +31 =52 -25   52.8%  Elo   +19 (-28 to +67)  z +0.8  depth 5.54 vs 5.30  {'adjudicated': 44, 'repetition': 50, 'mate': 12, 'material': 1, '50-move': 1}
+pvs           114 games  +33 =53 -28   52.2%  Elo   +15 (-31 to +62)  z +0.6  depth 5.66 vs 5.56  {'repetition': 49, 'adjudicated': 51, 'mate': 10, 'material': 4}
+tt-keep       113 games  +27 =60 -26   50.4%  Elo    +3 (-41 to +47)  z +0.1  depth 5.46 vs 5.46  {'repetition': 58, 'adjudicated': 43, 'mate': 10, 'material': 2}
+promo-q       114 games  +32 =51 -31   50.4%  Elo    +3 (-45 to +51)  z +0.1  depth 5.37 vs 5.38  {'adjudicated': 47, 'repetition': 51, 'mate': 16}
+tt-small      108 games  +26 =56 -26   50.0%  Elo    -0 (-46 to +46)  z +0.0  depth 5.35 vs 5.38  {'mate': 11, 'adjudicated': 41, 'repetition': 56}
+tt-pack       108 games  +26 =43 -39   44.0%  Elo   -42 (-94 to +8)  z -1.6  depth 5.46 vs 5.43  {'mate': 16, 'adjudicated': 49, 'repetition': 42, 'material': 1}
+soft-3        102 games  +3 =18 -81   11.8%  Elo  -350 (-449 to -282)  z -15.8  depth 4.53 vs 4.88  {'adjudicated': 64, 'repetition': 18, 'mate': 20}
+soft-8        102 games  +1 =21 -80   11.3%  Elo  -358 (-449 to -294)  z -17.7  depth 5.25 vs 4.98  {'adjudicated': 48, 'repetition': 21, 'mate': 33}
+
+Combination at 100 ms per move: leaf, null, lmr, history, futility, check-ext, repeat, passed, king-safe, mobility
+combined      398 games  +334 =50 -14   90.2%  Elo  +386 (+344 to +438)  z +33.6  depth 8.71 vs 5.82  {'adjudicated': 268, 'mate': 80, 'repetition': 47, 'material': 1, '50-move': 2}
+
+FULL POWER (same day)
+Both versions used search_timed from bot_x.c, on the same clock as their opponents: 60 s + 0.5 s per move.
+
+Current bot (ply cap version, with the time limit added)
+Stockfish at 1600    rated 1600: +5 =1 -2
+Blunder 4.0.0        rated 1734: +2 =5 -3
+Stockfish at 1750    rated 1750: +3 =3 -4
+MinimalChess 0.4.1   rated 1816: +0 =2 -6
+Stockfish at 1900    rated 1900: +2 =0 -3
+Stockfish at 2050    rated 2050: +0 =1 -1
+MinimalChess 0.5     rated 2217: +0 =0 -2
+45 games: about 1697 (95% range 1601 to 1785)
+
+With the ten first-round ideas (T2 to T11)
+MinimalChess 0.4.1   rated 1816: +2 =0 -0
+Stockfish at 1900    rated 1900: +2 =0 -0
+Stockfish at 2050    rated 2050: +3 =0 -1
+Stockfish at 2200    rated 2200: +8 =0 -2
+MinimalChess 0.5     rated 2217: +5 =3 -3
+Stockfish at 2350    rated 2350: +9 =0 -4
+Blunder 7.2.0        rated 2425: +1 =1 -8
+MinimalChess 0.6     rated 2443: +1 =2 -7
+62 games: about 2326 (95% range 2241 to 2412)
+
+Split by opponents: games, wins/draws/losses, then low, middle and high estimates
+full_current all 45 W/D/L [12, 12, 21] [1601, 1697, 1785]
+full_current Stockfish 25 W/D/L [10, 5, 10] [1615, 1752, 1892]
+full_current others 20 W/D/L [2, 7, 11] [1475, 1623, 1732]
+full_combined all 62 W/D/L [31, 6, 25] [2241, 2326, 2412]
+full_combined Stockfish 29 W/D/L [22, 0, 7] [2313, 2451, 2672]
+full_combined others 33 W/D/L [9, 6, 18] [2101, 2223, 2325]
+
+ROUND TWO (same day)
+Each idea played the version with T2 to T11 at equal time. "minus-" rows remove a first-round idea, so a negative result means it helps.
+
+Single ideas: 40 ms per move, 5 lanes
+settled early: minus-futility
+settled early: minus-history
+settled early: king-attack
+aspiration    126 games  +52 =36 -38   55.6%  Elo   +39 (-12 to +91)  z +1.5  depth 6.95 vs 6.93  {'repetition': 28, 'mate': 8, 'adjudicated': 82, 'material': 7, '50-move': 1}
+lazy-eval     126 games  +49 =40 -37   54.8%  Elo   +33 (-17 to +85)  z +1.3  depth 6.99 vs 7.00  {'adjudicated': 77, 'material': 9, '50-move': 2, 'repetition': 27, 'mate': 9, 'stalemate': 2}
+lmr-more      126 games  +48 =36 -42   52.4%  Elo   +17 (-35 to +69)  z +0.6  depth 7.62 vs 7.08  {'adjudicated': 83, 'repetition': 29, 'mate': 7, 'material': 6, '50-move': 1}
+fast-attack   120 games  +43 =38 -39   51.7%  Elo   +12 (-40 to +64)  z +0.4  depth 7.42 vs 7.10  {'repetition': 26, 'adjudicated': 75, 'mate': 7, 'material': 11, '50-move': 1}
+square-tables  125 games  +52 =24 -49   51.2%  Elo    +8 (-47 to +64)  z +0.3  depth 7.17 vs 7.18  {'adjudicated': 91, 'repetition': 14, 'material': 9, 'mate': 10, '50-move': 1}
+tempo         120 games  +39 =44 -37   50.8%  Elo    +6 (-44 to +56)  z +0.2  depth 7.24 vs 7.23  {'adjudicated': 71, 'repetition': 31, 'material': 10, 'mate': 5, '50-move': 3}
+no-leaf-tt    126 games  +45 =37 -44   50.4%  Elo    +3 (-49 to +54)  z +0.1  depth 7.09 vs 7.09  {'adjudicated': 84, 'repetition': 34, 'mate': 5, 'material': 3}
+no-hash-reduce  126 games  +47 =33 -46   50.4%  Elo    +3 (-50 to +55)  z +0.1  depth 7.40 vs 7.13  {'mate': 5, 'adjudicated': 88, 'repetition': 29, 'material': 4}
+one-reply     126 games  +45 =35 -46   49.6%  Elo    -3 (-55 to +49)  z -0.1  depth 6.93 vs 7.08  {'adjudicated': 82, '50-move': 2, 'mate': 9, 'material': 7, 'repetition': 26}
+late-prune    125 games  +46 =32 -47   49.6%  Elo    -3 (-56 to +50)  z -0.1  depth 7.14 vs 6.95  {'repetition': 27, 'adjudicated': 80, 'material': 5, 'mate': 13}
+exchange      121 games  +37 =44 -40   48.8%  Elo    -9 (-59 to +41)  z -0.3  depth 7.04 vs 7.09  {'adjudicated': 66, 'material': 3, 'repetition': 39, '50-move': 2, 'mate': 11}
+passed-more   120 games  +38 =41 -41   48.8%  Elo    -9 (-60 to +42)  z -0.3  depth 6.95 vs 6.97  {'adjudicated': 68, 'mate': 11, 'repetition': 33, 'material': 8}
+null-more     125 games  +43 =35 -47   48.4%  Elo   -11 (-63 to +41)  z -0.4  depth 7.11 vs 7.11  {'adjudicated': 82, 'repetition': 29, 'mate': 8, '50-move': 4, 'material': 2}
+fast-gen      126 games  +44 =33 -49   48.0%  Elo   -14 (-67 to +38)  z -0.5  depth 7.10 vs 7.01  {'mate': 9, 'adjudicated': 84, 'repetition': 27, '50-move': 3, 'material': 3}
+minus-check-ext  125 games  +43 =32 -50   47.2%  Elo   -19 (-73 to +33)  z -0.7  depth 7.48 vs 6.88  {'repetition': 24, 'adjudicated': 77, 'material': 6, 'mate': 16, '50-move': 2}
+pvs-again     126 games  +42 =32 -52   46.0%  Elo   -28 (-81 to +25)  z -1.0  depth 7.01 vs 7.00  {'adjudicated': 85, 'repetition': 25, 'mate': 9, '50-move': 1, 'material': 6}
+minus-null    124 games  +40 =33 -51   45.6%  Elo   -31 (-85 to +21)  z -1.2  depth 6.50 vs 6.92  {'mate': 11, 'repetition': 28, 'adjudicated': 80, 'material': 4, '50-move': 1}
+minus-king-safe  126 games  +41 =31 -54   44.8%  Elo   -36 (-90 to +16)  z -1.3  depth 6.98 vs 7.01  {'adjudicated': 86, 'mate': 9, 'repetition': 25, 'material': 4, '50-move': 2}
+threats       126 games  +37 =32 -57   42.1%  Elo   -56 (-110 to -4)  z -2.1  depth 6.93 vs 7.00  {'repetition': 27, 'adjudicated': 83, 'material': 5, 'mate': 11}
+king-attack   114 games  +28 =32 -54   38.6%  Elo   -81 (-138 to -27)  z -3.0  depth 7.01 vs 7.11  {'adjudicated': 77, 'repetition': 20, 'mate': 5, 'material': 9, '50-move': 3}
+minus-history  102 games  +26 =26 -50   38.2%  Elo   -83 (-146 to -26)  z -2.9  depth 6.84 vs 7.08  {'adjudicated': 74, 'mate': 2, 'repetition': 22, 'material': 3, '50-move': 1}
+minus-futility  102 games  +25 =27 -50   37.7%  Elo   -87 (-149 to -30)  z -3.0  depth 6.42 vs 7.06  {'adjudicated': 73, 'mate': 2, 'repetition': 24, 'material': 3}
+
+Combination at 100 ms per move: lazy-eval, aspiration
+combined      400 games  +148 =150 -102   55.8%  Elo   +40 (+13 to +67)  z +2.9  depth 8.39 vs 8.28  {'adjudicated': 239, 'repetition': 115, 'material': 27, 'mate': 11, '50-move': 7, 'stalemate': 1}
+
+Speed to depth 9 on 8 openings, best of 3, with identical moves, scores and node counts:
+fast-attack 1.16x, fast-gen 1.05x, both 1.25x

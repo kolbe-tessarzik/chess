@@ -53,10 +53,9 @@ if __name__ == "__main__":
     game = Game(players=(player1, player2))
 
 
-    ply_slider = Slider("Max ply", 1, 20, player2.max_ply)
-    budget_slider = Slider("Budget", 10**4, 10**12, player2.budget, log=True)
-    node_budget_slider = Slider("Max budget per node", 10**3, 10**12, player2.max_budget_per_node, log=True)
-    sliders = [ply_slider, budget_slider, node_budget_slider]
+    ply_slider = Slider("Ply cap", 1, 20, player2.ply_cap)
+    budget_slider = Slider("Budget", 1, 20, player2.budget)
+    sliders = [ply_slider, budget_slider]
     panel = SliderPanel(pg.Rect(0, 800, 800, ROW_HEIGHT * len(sliders)), sliders)
 
     screen = pg.display.set_mode((800, panel.rect.bottom))
@@ -81,9 +80,8 @@ if __name__ == "__main__":
 
         for player in game.players.values():
             if isinstance(player, bot.Bot):
-                player.max_ply = ply_slider.value
+                player.ply_cap = ply_slider.value
                 player.budget = budget_slider.value
-                player.max_budget_per_node = node_budget_slider.value
 
         game.update()
         game.draw(screen)

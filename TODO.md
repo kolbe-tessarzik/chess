@@ -14,6 +14,44 @@ Each list is in rough priority order, based on the code as of December 26, 2026.
 4. P1 to P3: about 5.6x faster together, for little code.
 5. Q5 to Q7: use that speed to play better.
 
+## Tested improvements
+
+From matches against the current bot on December 28, 2026, with equal time per move. In priority order. The code for each is in `experiments/bot_x.c`, behind the switch named in parentheses, and the full results are in `experiments/results.txt`.
+
+Together, T2 to T11 scored 90% over 398 games, about +386 Elo (344 to 438). Gains against an older version of the same bot are usually larger than gains against other opponents.
+
+Against engines with published ratings, on a clock of 60 s + 0.5 s per move, the current bot rated about 1700 and the version with T2 to T11 about 2330 (CCRL scale, about 90 either way).
+
+- [ ] **T1. Add the time limit first (M).** This is Q10. Every match used it on both sides, so the results below assume it. Its own gain was not measured. See `search_timed`.
+
+Clear gains on their own (108 to 114 games each):
+
+- [ ] **T2. Don't list every move at the last ply (S, `LEAF`).** Measured: +63 Elo (18 to 110), and 1.5x faster to the same depth with the same moves.
+  - `minimax` lists all moves, then `quiesce` lists them again. Go straight to `quiesce`. The cost is missing a stalemate exactly at the last ply.
+- [ ] **T3. Score repeated positions as draws (M, `REP`).** Measured: +82 Elo (36 to 130). Part of Q9.
+  - All 12 of the bot's draws against rated engines were by repetition.
+- [ ] **T4. Reward passed pawns (S, `PASSED`).** Measured: +75 Elo (30 to 123). Fills in the "to be implemented later" spot in `pawn_structure_score`.
+- [ ] **T5. Late move reductions (M, `LMR`).** Measured: +65 Elo (22 to 109), searching about 1.8 plies deeper. This is P5, using depth instead of budget.
+- [ ] **T6. Reward mobility (S, `MOBILITY`).** Measured: +49 Elo (5 to 94). Counts the squares each piece can reach.
+
+Proven in the second round, where taking either one out of T2 to T11 made the bot clearly weaker:
+
+- [ ] **T9. Futility pruning (M, `FUTILITY`).** Measured: removing it cost 87 Elo (30 to 149). Near the last ply, skip lines that are hopeless or already won.
+- [ ] **T10. History ordering (S, `HIST`).** Measured: removing it cost 83 Elo (26 to 146). Try quiet moves that caused cutoffs before.
+
+From the second round, on top of T2 to T11:
+
+- [ ] **T12. Faster attack checks and move generation (M, `FASTATT` and `FASTGEN`).** Measured: 1.25x faster together, with identical moves and scores.
+  - In `square_attacked`, trace each kind of line once instead of again for the queen. In `generate_moves`, only test king safety, because the piece's moves are already known.
+- [ ] **T13. Narrow window and lazy scoring (S, `ASPIRE` and `LAZYQ`).** Measured: +40 Elo (13 to 67) together over 400 games. Not proven separately.
+  - Start each deeper search expecting a score near the last one, and search again if it isn't. When finishing captures, skip positional scoring if material alone decides. The first needs T1.
+
+Probably help, but not proven on their own. They were part of the combination, and removing each one looked slightly worse in the second round:
+
+- [ ] **T7. King safety (S, `KSAFE`).** Measured: +45 Elo (-1 to 93); removing it cost 36 (-16 to 90). Pawns in front of the king, and open files near it.
+- [ ] **T8. Null-move pruning (M, `NULLMOVE`).** Measured: +39 Elo (-10 to 89); removing it cost 31 (-21 to 85). If passing the turn is still good enough, skip the line.
+- [ ] **T11. Check extensions (S, `CHKEXT`).** Measured: +28 Elo (-17 to 74); removing it cost 19 (-33 to 73). Checks don't use up depth, at most three per line.
+
 ## Performance
 
 - [x] **P1. Try "killer" moves first (S).** Measured: 2.8x faster on top of P2 and P3.

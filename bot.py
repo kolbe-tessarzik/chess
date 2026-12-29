@@ -8,18 +8,17 @@ import random
 import threading
 
 lib = ctypes.CDLL('./bot.dylib')
-lib.get_move.argtypes = [ctypes.POINTER(Board), ctypes.POINTER(Move), ctypes.c_int, ctypes.c_int, ctypes.c_int64, ctypes.c_int64]
+lib.get_move.argtypes = [ctypes.POINTER(Board), ctypes.POINTER(Move), ctypes.c_int, ctypes.c_int, ctypes.c_int]
 lib.get_move.restype = None
 
 class Bot(board.Player):
     def __init__(self, color: engine.Color):
         super().__init__(color)
-        self.max_ply = 10
-        self.budget = 50_000_000_000
-        self.max_budget_per_node = 300_000_000
+        self.ply_cap = 20
+        self.budget = 13
         self.started_at: float | None = None
 
-        self.thread_task: tuple[Board, int, int, int, int] | None = None
+        self.thread_task: tuple[Board, int, int, int] | None = None
         self.move = None
 
         threading.Thread(target=self.thread_worker, daemon=True).start()
@@ -27,8 +26,8 @@ class Bot(board.Player):
     def thread_worker(self):
         while True:
             if self.thread_task is not None and self.move is not None:
-                board, color, max_ply, budget, max_budget_per_node = self.thread_task
-                lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, max_ply, budget, max_budget_per_node)
+                board, color, ply_cap, budget = self.thread_task
+                lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, ply_cap, budget)
                 self.thread_task = None
             time.sleep(0.01)
 
@@ -46,7 +45,7 @@ class Bot(board.Player):
                     return random.choices(list(choices.keys()), weights=list(choices.values()), k=1)[0]
                 self.start = time.time()
                 self.move = Move()
-                self.thread_task = (board, int(self.color), self.max_ply, self.budget, self.max_budget_per_node)
+                self.thread_task = (board, int(self.color), self.ply_cap, self.budget)
             else:
                 ret = []
                 for masked_pos in (self.move.initial, self.move.result):

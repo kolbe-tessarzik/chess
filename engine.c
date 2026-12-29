@@ -226,6 +226,19 @@ uint8_t square_attacked(struct Board *board, struct Coord *test_pos, enum Color 
     {
         uint64_t remaining = board->by_piece[storage_index];
         enum PieceType type = storage_index % 6;
+        if (type == ROOK)
+        {
+            remaining |= board->by_piece[storage_index + (QUEEN - ROOK)];
+        }
+        else if (type == BISHOP)
+        {
+            remaining |= board->by_piece[storage_index + (QUEEN - BISHOP)];
+        }
+        else if (type == QUEEN)
+        {
+            continue;
+        }
+
         switch (type) {
             case ROOK:
                 if (remaining & get_all_rook_moves_obstacles(board, test_pos, !attacker_color)) {
