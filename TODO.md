@@ -37,7 +37,7 @@ Clear gains on their own (108 to 114 games each):
 Proven in the second round, where taking either one out of T2 to T11 made the bot clearly weaker:
 
 - [ ] **T9. Futility pruning (M, `FUTILITY`).** Measured: removing it cost 87 Elo (30 to 149). Near the last ply, skip lines that are hopeless or already won.
-- [ ] **T10. History ordering (S, `HIST`).** Measured: removing it cost 83 Elo (26 to 146). Try quiet moves that caused cutoffs before.
+- [x] **T10. History ordering (S, `HIST`).** Measured: removing it cost 83 Elo (26 to 146). Try quiet moves that caused cutoffs before.
 
 From the second round, on top of T2 to T11:
 

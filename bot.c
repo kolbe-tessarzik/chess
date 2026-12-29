@@ -61,6 +61,9 @@ static uint64_t zob_piece[12][64], zob_castling[16], zob_black_to_move, zob_blac
 // how many plies deep to search before finishing captures; get_move sets this from the slider before each search
 static int ply_cap = 8;
 
+#define HISTORY_DECAY 8
+int history[12][64]; // history table; saves how quiet moves have scored over time for ordering
+
 struct TTEntry tt[TT_LEN] = {0};
 struct ScoredMove killers[MAX_PLY_CAP+1][KILLERS_PER_PLY] = {0};
 uint8_t pki[MAX_PLY_CAP+1] = {0}; // ply killer index
@@ -96,7 +99,6 @@ static void init_zobrist()
 
 uint64_t zob_hash(struct Board* board, enum Color to_move, enum Color parent_color)
 {
-
     uint64_t h = zob_castling[board->castling_rights & 0xF];   // start with the castling number
     if (to_move == BLACK)      h ^= zob_black_to_move;         // mix in whose turn it is
     if (parent_color == BLACK) h ^= zob_black_is_parent;       // mix in which side the bot is
@@ -429,6 +431,24 @@ int quiesce(struct Board* board, enum Color parent_color, enum Color color, int 
     return best;
 }
 
+struct Move get_best_scored(struct ScoredMove* scored_moves, uint8_t i, uint8_t num_moves)
+{
+    struct ScoredMove best_so_far = {{0, 0, 0, -1}, 0, 0};
+    uint8_t best_index = i;
+    for (uint8_t j = i; j < num_moves; j++)
+    {
+        struct ScoredMove current = scored_moves[j];
+        if (!best_so_far.exists || current.score > best_so_far.score)
+        {
+            best_so_far = current;
+            best_index = j;
+        }
+    }
+    scored_moves[best_index] = scored_moves[i]; // we don't have to set scored_moves[i] back because it won't be used
+
+    return best_so_far.move;
+}
+
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
 {
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
@@ -438,7 +458,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
 
     uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
 
-    struct Move captures[220];
+    struct Move captures[100];
     struct Move quiet_moves[220];
     uint8_t captures_found = 0;
     uint8_t quiet_moves_found = 0;
@@ -471,6 +491,8 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
     }
 
     struct ScoredMove captures_scored[100];
+    struct ScoredMove quiets_scored[220];
+    uint8_t quiets_initialized = 0;
 
     for (uint8_t i = 0; i < captures_found; i++)
     {
@@ -485,6 +507,8 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         struct Move move;
         uint8_t cost;
 
+        uint8_t is_quiet = i >= captures_found;
+
         if (i < 0)
         {
             move = ply_killers[i + num_killers].move;
@@ -492,25 +516,21 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         }
         else if (i < captures_found)
         {
-            struct ScoredMove best_so_far = {{0, 0, 0, -1}, 0, 0};
-            uint8_t best_index = i;
-            for (uint8_t j = i; j < captures_found; j++)
-            {
-                struct ScoredMove current = captures_scored[j];
-                if (!best_so_far.exists || current.score > best_so_far.score)
-                {
-                    best_so_far = current;
-                    best_index = j;
-                }
-            }
-            captures_scored[best_index] = captures_scored[i]; // we don't have to set captures_scored[i] back because it won't be used
-
-            move = best_so_far.move;
+            move = get_best_scored(captures_scored, i, captures_found);
             cost = 2;
         }
         else
         {
-            move = quiet_moves[i - captures_found];
+            if (!quiets_initialized)
+            {
+                for (uint8_t j = 0; j < quiet_moves_found; j++)
+                {
+                    struct Move move = quiet_moves[j];
+                    quiets_scored[j] = (struct ScoredMove){.move = move, .score = history[move.i][__builtin_ctzll(move.result)], .exists = 1};
+                }
+                quiets_initialized = 1;
+            }
+            move = get_best_scored(quiets_scored, i - captures_found, quiet_moves_found);
             if (cheap_remaining > 0)
             {
                 cost = 2;
@@ -557,6 +577,14 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
             if (alpha >= beta)
             {
                 // search window has closed; don't bother
+
+                // this move did well; save a high score in history
+                if (is_quiet)
+                {
+                    uint8_t plys_left = ply_cap - ply;
+                    history[move.i][__builtin_ctzll(move.result)] += plys_left * plys_left;
+                }
+
                 // also, this move caused a search cutoff, so store it as a killer (if it's not already stored)
                 if (!is_equal_any(&best_so_far.move, killers[ply], KILLERS_PER_PLY))
                 {
@@ -821,6 +849,13 @@ void get_move(struct Board* board, struct Move* ret, enum Color color, int new_p
     // {
     //     depth = 6;
     // }
+    for (uint8_t i = 0; i < 12; i++)
+    {
+        for (uint8_t j = 0; j < 64; j++)
+        {
+            history[i][j] /= HISTORY_DECAY;
+        }
+    }
     minimax_wrapper(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, 0, budget, &stats);
     printf("Leaf branch depth: shallowest=%d, deepest=%d plies (%d leaves)\n",
            stats.shallowest_leaf, stats.deepest_leaf, stats.leaves);
