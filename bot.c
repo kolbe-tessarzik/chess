@@ -732,7 +732,10 @@ int pawn_structure_score(struct Board* board, enum Color color)
             ret -= 10;
         }
 
-        // reward passed pwans linearly based on how far down the board they are
+        // reward passed pawns linearly based on how far down the board they are
+
+        // build the mask of where there can be no enemy pawns;
+        // each condition is 1 more than the typical math since the pawn's own rank isn't included
         uint64_t relevant_squares = (side_files | ROOK_NS_PURE(pos.x)) & (color ? UINT64_MAX >> (pos.y + 1)*8 : UINT64_MAX << (8 - pos.y)*8);
         if (!(enemy_pawns & relevant_squares))
         {
