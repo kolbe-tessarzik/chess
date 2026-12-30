@@ -732,7 +732,13 @@ int pawn_structure_score(struct Board* board, enum Color color)
             ret -= 10;
         }
 
-        // passed pawn logic to be implemented later
+        // reward passed pwans linearly based on how far down the board they are
+        uint64_t relevant_squares = (side_files | ROOK_NS_PURE(pos.x)) & (color ? UINT64_MAX >> (pos.y + 1)*8 : UINT64_MAX << (8 - pos.y)*8);
+        if (!(enemy_pawns & relevant_squares))
+        {
+            uint8_t squares_from_start = color ? pos.y - 1 : 6 - pos.y;
+            ret += (squares_from_start + 2) * 25;
+        }
     }
     return ret;
 }

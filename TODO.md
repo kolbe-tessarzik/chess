@@ -30,7 +30,7 @@ Clear gains on their own (108 to 114 games each):
   - `minimax` lists all moves, then `quiesce` lists them again. Go straight to `quiesce`. The cost is missing a stalemate exactly at the last ply.
 - [ ] **T3. Score repeated positions as draws (M, `REP`).** Measured: +82 Elo (36 to 130). Part of Q9.
   - All 12 of the bot's draws against rated engines were by repetition.
-- [ ] **T4. Reward passed pawns (S, `PASSED`).** Measured: +75 Elo (30 to 123). Fills in the "to be implemented later" spot in `pawn_structure_score`.
+- [x] **T4. Reward passed pawns (S, `PASSED`).** Measured: +75 Elo (30 to 123). Fills in the "to be implemented later" spot in `pawn_structure_score`.
 - [ ] **T5. Late move reductions (M, `LMR`).** Measured: +65 Elo (22 to 109), searching about 1.8 plies deeper. This is P5, using depth instead of budget.
 - [ ] **T6. Reward mobility (S, `MOBILITY`).** Measured: +49 Elo (5 to 94). Counts the squares each piece can reach.
 
