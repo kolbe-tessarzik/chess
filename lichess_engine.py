@@ -28,7 +28,7 @@ with contextlib.chdir(PROJECT):
 
 # bot.py isn't used because it needs pygame
 lib = ctypes.CDLL(str(PROJECT / "bot.dylib"))
-lib.get_move.argtypes = [ctypes.POINTER(engine.Board), ctypes.POINTER(engine.Move), ctypes.c_int, ctypes.c_int, ctypes.c_int]
+lib.get_move.argtypes = [ctypes.POINTER(engine.Board), ctypes.POINTER(engine.Move), ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_uint8)]
 lib.get_move.restype = None
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,8 @@ def book_move(board: chess.Board, engine_board: engine.Board) -> chess.Move | No
 
 def search_move(board: chess.Board, engine_board: engine.Board, budget: int) -> chess.Move | None:
     move = engine.Move()
-    lib.get_move(ctypes.byref(engine_board), ctypes.byref(move), to_engine_color(board.turn), PLY_CAP, budget)
+    never_abort = ctypes.c_uint8(0)
+    lib.get_move(ctypes.byref(engine_board), ctypes.byref(move), to_engine_color(board.turn), PLY_CAP, budget, ctypes.byref(never_abort))
     return to_chess_move(board, move.initial, move.result)
 
 def pick_budget(turn: chess.Color, limit: Limit) -> int:
