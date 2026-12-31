@@ -107,7 +107,7 @@ Probably help, but not proven on their own. They were part of the combination, a
   - The board must store the en passant square. Update `struct Board`, the Python `Board` class and its `copy()`, and the Zobrist hash together, or the C and Python layouts will not match.
 - [ ] **Q9. Recognize draws (M).** Add threefold repetition, the fifty-move rule, and insufficient material. Otherwise the bot can repeat moves while winning.
   - The bot needs the game's position history. The transposition table does not know about it, so check for repetition before using a stored score.
-- [ ] **Q10. Use a time limit instead of a fixed budget (M).** Confirmed at the default settings: about 4 to 5 seconds in an opening and a middlegame, but 0.1 seconds in a rook ending, where it reached the 10-ply limit.
+- [x] **Q10. Use a time limit instead of a fixed budget (M).** Confirmed at the default settings: about 4 to 5 seconds in an opening and a middlegame, but 0.1 seconds in a rook ending, where it reached the 10-ply limit.
   - Quick win: raise `max_ply`, so endgame speed turns into deeper searches.
   - Then search repeatedly with a growing budget until time runs out ("iterative deepening"). In tests this was not faster by itself; the benefit is predictable move times.
 - [ ] **Q11. Add an opening book and some variety (S to M).** Only two positions are programmed, and the bot always plays the same way. Add more openings, and choose randomly between equally good ones.
