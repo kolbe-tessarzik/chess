@@ -8,15 +8,17 @@ import random
 import threading
 
 lib = ctypes.CDLL('./bot.dylib')
-lib.get_move.argtypes = [ctypes.POINTER(Board), ctypes.POINTER(Move), ctypes.c_int, ctypes.c_int, ctypes.c_int]
+lib.get_move.argtypes = [ctypes.POINTER(Board), ctypes.POINTER(Move), ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_uint8)]
 lib.get_move.restype = None
 
 class Bot(board.Player):
     def __init__(self, color: engine.Color):
         super().__init__(color)
         self.ply_cap = 20
-        self.budget = 13
+        self.budget = 11
+        self.time_soft_cap = 1 # seconds
         self.started_at: float | None = None
+        self.should_abort = ctypes.c_uint8(0)
 
         self.thread_task: tuple[Board, int, int, int] | None = None
         self.move = None
@@ -26,8 +28,12 @@ class Bot(board.Player):
     def thread_worker(self):
         while True:
             if self.thread_task is not None and self.move is not None:
+                start = time.time()
                 board, color, ply_cap, budget = self.thread_task
-                lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, ply_cap, budget)
+                while time.time() - start < self.time_soft_cap and not self.should_abort.value:
+                    print(f"Calculating at budget of {budget}")
+                    lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, ply_cap, budget, ctypes.byref(self.should_abort))
+                    budget += 2
                 self.thread_task = None
             time.sleep(0.01)
 
@@ -59,3 +65,33 @@ class Bot(board.Player):
         else:
             # waiting on thread
             return None
+
+class Ponderer(Bot):
+    def __init__(self, color: engine.Color):
+        super().__init__(color)
+        self.time_soft_cap = 3
+        self.board_copy = None
+
+    def get_move(self, board):
+        # stop any old search, and give the new one its own flag
+        self.abort()
+        self.should_abort = ctypes.c_uint8(0)
+        threading.Thread(target=self.ponder, args=(board.copy(), self.should_abort), daemon=True).start()
+
+    def ponder(self, board, flag):
+        # quickly predict this player's move with budget of 9
+        guess = Move()
+        lib.get_move(ctypes.byref(board), ctypes.byref(guess), int(self.color), self.ply_cap, 9, ctypes.byref(flag))
+        if flag.value or not guess.initial:
+            return
+        engine.make_move(board, guess)
+
+        # search the other side's reply until this player moves
+        reply = Move()
+        for budget in range(self.budget, 21, 2):
+            lib.get_move(ctypes.byref(board), ctypes.byref(reply), int(not self.color), self.ply_cap, budget, ctypes.byref(flag))
+            if flag.value:
+                return
+
+    def abort(self, *args):
+        self.should_abort.value = 1

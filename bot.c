@@ -28,11 +28,12 @@ struct SearchStats
     int leaves;
 };
 
-enum Bound {
+enum Bound
+{
     NONE,
     EXACT,
     LOWER,
-    UPPER
+    UPPER,
 };
 
 struct TTEntry
@@ -42,6 +43,7 @@ struct TTEntry
     uint8_t plys_left;
     uint8_t budget_left;
     enum Bound bound;
+    enum Color parent_color;
 };
 
 uint8_t is_move_equal(struct Move* a, struct Move* b)
@@ -101,7 +103,7 @@ uint64_t zob_hash(struct Board* board, enum Color to_move, enum Color parent_col
 {
     uint64_t h = zob_castling[board->castling_rights & 0xF];   // start with the castling number
     if (to_move == BLACK)      h ^= zob_black_to_move;         // mix in whose turn it is
-    if (parent_color == BLACK) h ^= zob_black_is_parent;       // mix in which side the bot is
+    // if (parent_color == BLACK) h ^= zob_black_is_parent;       // mix in which side the bot is
 
     for (int p = 0; p < 12; p++) {              // for each piece type
         uint64_t bits = board->by_piece[p];     // the squares it's on
@@ -136,7 +138,7 @@ int simple_score(struct Move* move)
     // score moves quickly and efficiently to maximize a-b pruning
     if (move->attack_index < 0)
     {
-        return INT_MIN;
+        return INT_MIN + 1;
     }
 
     int attacker_score = score_for_piece[move->i % 6];
@@ -164,12 +166,22 @@ uint8_t is_equal_any(struct Move* move, struct ScoredMove* moves, uint8_t num_mo
 }
 
 int quiesce(struct Board* board, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta);
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers);
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers, uint8_t* abort_flag);
 
-void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats)
+void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, uint8_t* abort_flag)
 {
     uint64_t board_hash = zob_hash(board, color, parent_color);
     struct TTEntry *tt_entry = &tt[get_tt_index(board_hash)];
+    if (tt_entry->parent_color != parent_color)
+    {
+        // just flip the entry to my point of view
+        tt_entry->best.score = -tt_entry->best.score;
+        if (tt_entry->bound != EXACT)
+        {
+            tt_entry->bound = tt_entry->bound == LOWER ? UPPER : LOWER;
+        }
+        tt_entry->parent_color = parent_color;
+    }
 
     struct ScoredMove pass_in_move = {{0, 0, 0, -1}, 0, 0};
 
@@ -177,7 +189,7 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
     {
         pass_in_move = tt_entry->best;
         // can check for forced mate as well, since that will never reach a higher magnitude score
-        if ((tt_entry->best.score > MATE_SCORE || tt_entry->best.score < -MATE_SCORE) || (tt_entry->plys_left >= (ply_cap - ply) && tt_entry->budget_left >= budget))
+        if ((tt_entry->best.score > MATE_SCORE || tt_entry->best.score < -MATE_SCORE) || (tt_entry->budget_left >= budget && (tt_entry->budget_left <= tt_entry->plys_left || tt_entry->plys_left >= (ply_cap - ply))))
         {
             if (tt_entry->bound == EXACT)
             {
@@ -214,11 +226,16 @@ void minimax_wrapper(struct Board *board, struct ScoredMove* ret_move, enum Colo
         }
     }
 
-    minimax(board, ret_move, parent_color, color, score, alpha, beta, ply, budget, stats, ply_killers, num_killers);
+    minimax(board, ret_move, parent_color, color, score, alpha, beta, ply, budget, stats, ply_killers, num_killers, abort_flag);
+    if (*abort_flag)
+    {
+        return;
+    }
     tt_entry->zob_hash = board_hash;
     tt_entry->best = *ret_move;
     tt_entry->plys_left = ply_cap - ply;
     tt_entry->budget_left = budget;
+    tt_entry->parent_color = parent_color;
     if (ret_move->score <= alpha)
     {
         tt_entry->bound = UPPER;
@@ -324,7 +341,7 @@ int quiesce(struct Board* board, enum Color parent_color, enum Color color, int 
     uint8_t is_parent = color == parent_color;
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
     uint8_t in_check = square_attacked(board, &king_pos, !color);
-    int best = is_parent ? INT_MIN : INT_MAX; // stays like this if it's checkmate
+    int best = is_parent ? INT_MIN+1 : INT_MAX; // stays like this if it's checkmate
     int no_action_score;
     if (!in_check)
     {
@@ -449,12 +466,12 @@ struct Move get_best_scored(struct ScoredMove* scored_moves, uint8_t i, uint8_t 
     return best_so_far.move;
 }
 
-void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers)
+void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers, uint8_t* abort_flag)
 {
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
     uint8_t in_check = square_attacked(board, &king_pos, !color);
 
-    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN, 0};
+    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN+1, 0};
 
     uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
 
@@ -475,7 +492,7 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         }
         else
         {
-            best_so_far.score = (color == parent_color) ? INT_MIN : INT_MAX;
+            best_so_far.score = (color == parent_color) ? INT_MIN+1 : INT_MAX;
         }
         record_leaf(stats, ply);
         *ret_move = best_so_far;
@@ -543,7 +560,11 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
         }
         struct Board test_board = make_temp_move(board, &move);
         struct ScoredMove ret;
-        minimax_wrapper(&test_board, &ret, parent_color, !color, score, alpha, beta, ply + 1, budget - cost, stats);
+        minimax_wrapper(&test_board, &ret, parent_color, !color, score, alpha, beta, ply + 1, budget - cost, stats, abort_flag);
+        if (*abort_flag)
+        {
+            return;
+        }
         int move_score = ret.score;
         if (move_score > MATE_SCORE)
         {
@@ -838,7 +859,7 @@ int score_board_material(struct Board* board, enum Color color)
     return ret;
 }
 
-void get_move(struct Board* board, struct Move* ret, enum Color color, int new_ply_cap, int budget)
+void get_move(struct Board* board, struct Move* ret, enum Color color, int new_ply_cap, int budget, uint8_t* abort_flag)
 {
     ply_cap = new_ply_cap;
 
@@ -865,7 +886,11 @@ void get_move(struct Board* board, struct Move* ret, enum Color color, int new_p
             history[i][j] /= HISTORY_DECAY;
         }
     }
-    minimax_wrapper(board, &ret_scored, color, color, score_board_material, INT_MIN, INT_MAX, 0, budget, &stats);
+    minimax_wrapper(board, &ret_scored, color, color, score_board_material, INT_MIN+1, INT_MAX, 0, budget, &stats, abort_flag);
+    if (*abort_flag)
+    {
+        return;
+    }
     printf("Leaf branch depth: shallowest=%d, deepest=%d plies (%d leaves)\n",
            stats.shallowest_leaf, stats.deepest_leaf, stats.leaves);
     if (ret_scored.score > MATE_SCORE)

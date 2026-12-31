@@ -48,10 +48,11 @@ if __name__ == "__main__":
 
     pg.font.init()
 
+    ponderer = bot.Ponderer(Color.WHITE)
+
     player1 = HumanPlayer(Color.WHITE)
     player2 = bot.Bot(Color.BLACK)
-    game = Game(players=(player1, player2))
-
+    game = Game(players=(player1, player2), callbacks={engine.Color.WHITE: ponderer.get_move, engine.Color.BLACK: ponderer.abort})
 
     ply_slider = Slider("Ply cap", 1, 20, player2.ply_cap)
     budget_slider = Slider("Budget", 1, 20, player2.budget)

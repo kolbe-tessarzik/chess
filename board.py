@@ -66,13 +66,14 @@ class Player:
         return f"Player({"black" if self.color.value else "white"})"
 
 class Game:
-    def __init__(self, players: tuple[Player, Player]):
+    def __init__(self, players: tuple[Player, Player], callbacks: dict[engine.Color, Callable[[Board], Any]] = {}):
         self.board = engine.INITIAL_SETUP.copy()
         self.turn = int(Color.WHITE.value)
         self.players = {
             Color.WHITE.value: players[0],
             Color.BLACK.value: players[1],
         }
+        self.callbacks = {key.value: value for key, value in callbacks.items()}
         self.board_surf = pg.Surface((800, 800))
         self.redraw = True
         self.winner = None
@@ -122,6 +123,8 @@ class Game:
                 engine.make_move(self.board, c_move)
                 self.last_move = (old_pos, new_pos)
                 self.turn = int(not self.turn)
+                if self.callbacks.get(self.turn) is not None:
+                    self.callbacks[self.turn](self.board)
                 self.redraw = True
 
     def draw_squares(self, screen: pg.Surface):
