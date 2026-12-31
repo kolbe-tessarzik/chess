@@ -28,13 +28,18 @@ class Bot(board.Player):
     def thread_worker(self):
         while True:
             if self.thread_task is not None and self.move is not None:
-                start = time.time()
+                self.should_abort.value = 0
                 board, color, ply_cap, budget = self.thread_task
-                while time.time() - start < self.time_soft_cap and not self.should_abort.value:
+                timer = threading.Timer(self.time_soft_cap, lambda: setattr(self.should_abort, "value", 1))
+                timer.start()
+
+                lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, ply_cap, 9, ctypes.byref(ctypes.c_uint8(0)))
+                while budget <= 25 and not self.should_abort.value:
                     print(f"Calculating at budget of {budget}")
                     lib.get_move(ctypes.byref(board), ctypes.byref(self.move), color, ply_cap, budget, ctypes.byref(self.should_abort))
                     budget += 2
                 self.thread_task = None
+                timer.cancel()
             time.sleep(0.01)
 
     def get_move(self, board: Board):

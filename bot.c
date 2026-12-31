@@ -468,10 +468,19 @@ struct Move get_best_scored(struct ScoredMove* scored_moves, uint8_t i, uint8_t 
 
 void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent_color, enum Color color, int (*score)(struct Board *, enum Color), int alpha, int beta, uint8_t ply, int8_t budget, struct SearchStats *stats, struct ScoredMove *ply_killers, uint8_t num_killers, uint8_t* abort_flag)
 {
+    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN+1, 0};
+
+    if (ply >= ply_cap)
+    {
+        record_leaf(stats, ply);
+        best_so_far.score = quiesce(board, parent_color, color, score, alpha, beta);
+        *ret_move = best_so_far;
+        return;
+    }
+
     struct Coord king_pos = INDEX_TO_POS(__builtin_ctzll(board->by_piece[color*6+KING]));
     uint8_t in_check = square_attacked(board, &king_pos, !color);
 
-    struct ScoredMove best_so_far = {{0, 0, 0, -1}, INT_MIN+1, 0};
 
     uint64_t my_pieces_inverted = ~(color ? board->black_pieces : board->white_pieces);
 
@@ -495,14 +504,6 @@ void minimax(struct Board *board, struct ScoredMove* ret_move, enum Color parent
             best_so_far.score = (color == parent_color) ? INT_MIN+1 : INT_MAX;
         }
         record_leaf(stats, ply);
-        *ret_move = best_so_far;
-        return;
-    }
-
-    if (ply >= ply_cap)
-    {
-        record_leaf(stats, ply);
-        best_so_far.score = quiesce(board, parent_color, color, score, alpha, beta);
         *ret_move = best_so_far;
         return;
     }

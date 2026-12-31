@@ -22,7 +22,7 @@ Together, T2 to T11 scored 90% over 398 games, about +386 Elo (344 to 438). Gain
 
 Against engines with published ratings, on a clock of 60 s + 0.5 s per move, the current bot rated about 1700 and the version with T2 to T11 about 2330 (CCRL scale, about 90 either way).
 
-- [ ] **T1. Add the time limit first (M).** This is Q10. Every match used it on both sides, so the results below assume it. Its own gain was not measured. See `search_timed`.
+- [x] **T1. Add the time limit first (M).** This is Q10. Every match used it on both sides, so the results below assume it. Its own gain was not measured. See `search_timed`.
 
 Clear gains on their own (108 to 114 games each):
 
