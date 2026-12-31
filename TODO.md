@@ -96,7 +96,7 @@ Probably help, but not proven on their own. They were part of the combination, a
 
 ### Playing strength
 
-- [ ] **Q5. Add a bot-versus-bot match script (M).** Play old against new from many starting positions, with colors swapped. Without it, there is no good way to tell whether Q6, Q7, or P5 helped.
+- [x] **Q5. Add a bot-versus-bot match script (M).** Play old against new from many starting positions, with colors swapped. Without it, there is no good way to tell whether Q6, Q7, or P5 helped.
 - [x] **Q6. Finish captures before scoring (M).** The search can stop in the middle of an exchange and count a piece as won just before it is recaptured.
   - At the end of a line, keep searching captures until the position is quiet ("quiescence search"). Let the side to move decline to capture, and search all moves when in check.
 - [x] **Q7. Improve the evaluation (M).** It counts material, central control, and a little about the enemy king.
@@ -110,7 +110,7 @@ Probably help, but not proven on their own. They were part of the combination, a
 - [x] **Q10. Use a time limit instead of a fixed budget (M).** Confirmed at the default settings: about 4 to 5 seconds in an opening and a middlegame, but 0.1 seconds in a rook ending, where it reached the 10-ply limit.
   - Quick win: raise `max_ply`, so endgame speed turns into deeper searches.
   - Then search repeatedly with a growing budget until time runs out ("iterative deepening"). In tests this was not faster by itself; the benefit is predictable move times.
-- [ ] **Q11. Add an opening book and some variety (S to M).** Only two positions are programmed, and the bot always plays the same way. Add more openings, and choose randomly between equally good ones.
+- [x] **Q11. Add an opening book and some variety (S to M).** Only two positions are programmed, and the bot always plays the same way. Add more openings, and choose randomly between equally good ones.
 
 ### Interface
 
