@@ -1,5 +1,8 @@
 #include "engine.c"
 #include <limits.h>
+#ifdef NNUE
+#include "network.c"
+#endif
 
 // const center_rook_mask = 0b0001100000011000000110001111111111111111000110000001100000011000;
 // const center_pawn_mask = 0b
@@ -346,7 +349,12 @@ int quiesce(struct Board* board, enum Color parent_color, enum Color color, int 
     if (!in_check)
     {
         // don't "make" anybody capture if it's bad for them
+#ifdef NNUE
+        // the network scores for the side to move
+        no_action_score = is_parent ? score_with_network(board, color) : -score_with_network(board, color);
+#else
         no_action_score = score(board, parent_color);
+#endif
         best = no_action_score; // best starts at this; it's the best we've seen so far
         if (is_parent && best > alpha)
         {
