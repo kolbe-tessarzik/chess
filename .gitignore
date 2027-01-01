@@ -2,3 +2,4 @@
 .vscode
 __pycache__/
 selfplay_data/
+selfplay_data_20ms/

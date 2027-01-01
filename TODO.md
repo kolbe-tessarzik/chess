@@ -26,7 +26,7 @@ Against engines with published ratings, on a clock of 60 s + 0.5 s per move, the
 
 Clear gains on their own (108 to 114 games each):
 
-- [ ] **T2. Don't list every move at the last ply (S, `LEAF`).** Measured: +63 Elo (18 to 110), and 1.5x faster to the same depth with the same moves.
+- [x] **T2. Don't list every move at the last ply (S, `LEAF`).** Measured: +63 Elo (18 to 110), and 1.5x faster to the same depth with the same moves.
   - `minimax` lists all moves, then `quiesce` lists them again. Go straight to `quiesce`. The cost is missing a stalemate exactly at the last ply.
 - [ ] **T3. Score repeated positions as draws (M, `REP`).** Measured: +82 Elo (36 to 130). Part of Q9.
   - All 12 of the bot's draws against rated engines were by repetition.
