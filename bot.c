@@ -868,7 +868,9 @@ int score_board_material(struct Board* board, enum Color color)
     return ret;
 }
 
-void get_move(struct Board* board, struct Move* ret, enum Color color, int new_ply_cap, int budget, uint8_t* abort_flag)
+// Like get_move, but also returns the score in centipawns, where positive is good for color.
+// If the search is aborted, ret and ret_score are left unchanged.
+void get_scored_move(struct Board* board, struct Move* ret, int* ret_score, enum Color color, int new_ply_cap, int budget, uint8_t* abort_flag)
 {
     ply_cap = new_ply_cap;
 
@@ -907,4 +909,11 @@ void get_move(struct Board* board, struct Move* ret, enum Color color, int new_p
         printf("FORCED MATE: M%d\n", (INT_MAX - ret_scored.score + 1) / 2);
     }
     *ret = ret_scored.move;
+    *ret_score = ret_scored.score;
+}
+
+void get_move(struct Board* board, struct Move* ret, enum Color color, int new_ply_cap, int budget, uint8_t* abort_flag)
+{
+    int score;
+    get_scored_move(board, ret, &score, color, new_ply_cap, budget, abort_flag);
 }

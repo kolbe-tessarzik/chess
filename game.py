@@ -3,7 +3,11 @@ import pygame as pg # pyright: ignore[reportMissingImports]
 from board import Board, Game, Color, Player
 import bot
 import engine
+from evalbar import EvalBar
 from sliders import ROW_HEIGHT, Slider, SliderPanel
+
+EVAL_BAR_WIDTH = 40
+BOARD_RECT = pg.Rect(EVAL_BAR_WIDTH, 0, 800, 800)
 
 class HumanPlayer(Player):
     def __init__(self, color: Color):
@@ -20,7 +24,7 @@ class HumanPlayer(Player):
 
     def click(self, pos: tuple[int, int], board: Board) -> None:
         """
-        Handle a click event at the pixel position. Only call when it is this player's turn.
+        Handle a click event at the pixel position, measured from the board's top left corner. Only call when it is this player's turn.
         """
         square = (pos[0] // 100, pos[1] // 100)
         if self.selected_square == square:
@@ -57,9 +61,12 @@ if __name__ == "__main__":
     ply_slider = Slider("Ply cap", 1, 20, player2.ply_cap)
     budget_slider = Slider("Budget", 1, 20, player2.budget)
     sliders = [ply_slider, budget_slider]
-    panel = SliderPanel(pg.Rect(0, 800, 800, ROW_HEIGHT * len(sliders)), sliders)
+    panel = SliderPanel(pg.Rect(0, BOARD_RECT.bottom, BOARD_RECT.right, ROW_HEIGHT * len(sliders)), sliders)
 
-    screen = pg.display.set_mode((800, panel.rect.bottom))
+    eval_bar = EvalBar(pg.Rect(0, 0, EVAL_BAR_WIDTH, BOARD_RECT.height))
+
+    screen = pg.display.set_mode((BOARD_RECT.right, panel.rect.bottom))
+    board_screen = screen.subsurface(BOARD_RECT)
 
     clock = pg.time.Clock()
 
@@ -74,8 +81,8 @@ if __name__ == "__main__":
                 case pg.MOUSEBUTTONDOWN:
                     print(game.turn)
                     print(game.players[game.turn])
-                    if isinstance(game.players[game.turn], HumanPlayer):
-                        game.players[game.turn].click(event.pos, game.board) # pyright: ignore[reportAttributeAccessIssue]
+                    if isinstance(game.players[game.turn], HumanPlayer) and BOARD_RECT.collidepoint(event.pos):
+                        game.players[game.turn].click((event.pos[0] - BOARD_RECT.left, event.pos[1] - BOARD_RECT.top), game.board) # pyright: ignore[reportAttributeAccessIssue]
                 case _:
                     pass
 
@@ -85,7 +92,9 @@ if __name__ == "__main__":
                 player.budget = budget_slider.value
 
         game.update()
-        game.draw(screen)
+        game.draw(board_screen)
+        eval_bar.score = player2.white_score
+        eval_bar.draw(screen)
         panel.draw(screen)
         pg.display.flip()
         if game.winner is not None:
